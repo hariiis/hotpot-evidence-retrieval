@@ -17,7 +17,7 @@ HotpotQA query type 分为两类：
 
 结果文件：
 
-- Query type breakdown: `reports/results/week6_query_type_results.csv`
+- Query type breakdown: `reports/results/week6_query_type_breakdown/week6_query_type_results.csv`
 - Overall ablation results: `reports/results/week6_ablation/week6_ablation_results.csv`
 
 ## 2. 数据呈现

@@ -88,7 +88,7 @@ def parse_args():
     )
     parser.add_argument(
         "--output",
-        default="reports/results/week6_query_type_results.csv",
+        default="reports/results/week6_query_type_breakdown/week6_query_type_results.csv",
         help="Output CSV path for bridge/comparison aggregate metrics.",
     )
 

@@ -1,0 +1,9 @@
+method,metric,num_positive_delta,num_zero_delta,num_negative_delta,mean_delta,min_delta,max_delta
+main_expansion,recall_at_5,10,68,22,-0.074167,-1.000000,0.500000
+main_expansion,recall_at_10,13,71,16,-0.015000,-1.000000,1.000000
+main_expansion,mrr_at_10,10,50,40,-0.135976,-1.000000,0.833333
+main_expansion,ndcg_at_10,25,23,52,-0.074856,-0.693426,0.500000
+filtered_expansion,recall_at_5,10,67,23,-0.074167,-1.000000,0.500000
+filtered_expansion,recall_at_10,14,68,18,-0.020000,-1.000000,1.000000
+filtered_expansion,mrr_at_10,10,52,38,-0.128532,-1.000000,0.833333
+filtered_expansion,ndcg_at_10,28,23,49,-0.075005,-0.858733,0.500000
