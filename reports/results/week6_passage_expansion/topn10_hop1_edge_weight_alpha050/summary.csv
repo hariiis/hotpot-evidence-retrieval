@@ -1,0 +1,2 @@
+method,top_n,hop,strategy,alpha,k1,b,num_queries,recall_at_5,recall_at_10,mrr_at_10,ndcg_at_10
+passage_expansion_bm25,10,1,edge_weight,0.500000,1.500000,0.750000,100,0.045833,0.069167,0.063833,0.049401

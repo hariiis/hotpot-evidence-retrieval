@@ -129,7 +129,32 @@ class BM25Retriever:
 
         return self.idf.get(term, 0) * numerator / denominator
 
-    # 6. Retrieve and rank the top-k passages with the highest BM25 scores for a query.
+    # 6. Compute BM25 scores for the requested passage IDs.
+    #       This supports rerankers that build their own candidate pool first,
+    #       then need BM25 scores for only those passages.
+    def score_passages(self, query, passage_ids):
+        passage_id_to_doc_idx = {
+            passage_id: doc_idx
+            for doc_idx, passage_id in enumerate(self.passage_ids)
+        }
+        query_terms = set(tokenize(query))
+        scores = {}
+
+        for passage_id in passage_ids:
+            doc_idx = passage_id_to_doc_idx.get(passage_id)
+
+            if doc_idx is None:
+                continue
+
+            score = 0
+            for term in query_terms:
+                score += self._score_term(term, doc_idx)
+
+            scores[passage_id] = score
+
+        return scores
+
+    # 7. Retrieve and rank the top-k passages with the highest BM25 scores for a query.
     def retrieve(self, query: str, top_k: int = 10):
         if top_k <= 0:
             return []
@@ -142,23 +167,19 @@ class BM25Retriever:
         for term in query_terms:
             candidate_doc_ids.update(self.inverted_index.get(term, []))
 
-        scored_passages = []
-
-        # Calculate BM25 score for every candidate passage.
-        for doc_idx in candidate_doc_ids:
-            score = 0
-
-            for term in query_terms:
-                score += self._score_term(term, doc_idx)
-
-            # Remove passages with score 0.
-            if score > 0:
-                scored_passages.append(
-                    {
-                        "passage_id": self.passage_ids[doc_idx],
-                        "score": score,
-                    }
-                )
+        candidate_passage_ids = {
+            self.passage_ids[doc_idx]
+            for doc_idx in candidate_doc_ids
+        }
+        candidate_scores = self.score_passages(query, candidate_passage_ids)
+        scored_passages = [
+            {
+                "passage_id": passage_id,
+                "score": score,
+            }
+            for passage_id, score in candidate_scores.items()
+            if score > 0
+        ]
 
         # Sort by score descending; use passage_id to break ties deterministically.
         scored_passages.sort(key=lambda x: (-x["score"], x["passage_id"]))
