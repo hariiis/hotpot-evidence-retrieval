@@ -90,11 +90,11 @@ def collect_neighbor_concepts(
     Collect graph-neighbor concepts from baseline passage concepts.
 
     Returns ranked dictionaries with concept, score, hop, and source_concept.
-    Scores use the requested strategy. For hop=2, the raw path score is the sum
-    of the two edge weights.
+    Scores use the requested strategy. Passage expansion currently supports
+    only direct 1-hop graph neighbors.
     """
-    if hop not in {0, 1, 2}:
-        raise ValueError("hop must be 0, 1, or 2")
+    if hop not in {0, 1}:
+        raise ValueError("hop must be 0 or 1")
     if strategy not in SUPPORTED_RANKING_STRATEGIES:
         supported = "', '".join(sorted(SUPPORTED_RANKING_STRATEGIES))
         raise ValueError(f"strategy must be one of '{supported}'")
@@ -120,25 +120,6 @@ def collect_neighbor_concepts(
                 graph=graph,
                 strategy=strategy,
             )
-
-            if hop == 1:
-                continue
-
-            for second_hop_neighbor in graph.neighbors(neighbor):
-                raw_score = (
-                    _edge_weight(graph, source_concept, neighbor)
-                    + _edge_weight(graph, neighbor, second_hop_neighbor)
-                )
-                _add_neighbor_candidate(
-                    best_neighbors=best_neighbors,
-                    concept=second_hop_neighbor,
-                    source_concept=source_concept,
-                    raw_score=raw_score,
-                    hop=2,
-                    baseline_concept_set=baseline_concept_set,
-                    graph=graph,
-                    strategy=strategy,
-                )
 
     ranked_neighbors = list(best_neighbors.values())
     ranked_neighbors.sort(

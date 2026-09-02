@@ -106,8 +106,8 @@ def parse_args():
     )
     args = parser.parse_args()
 
-    if args.hop not in {0, 1, 2}:
-        parser.error("--hop must be 0, 1, or 2")
+    if args.hop not in {0, 1}:
+        parser.error("--hop must be 0 or 1")
     if args.strategy not in SUPPORTED_RANKING_STRATEGIES:
         supported = "', '".join(sorted(SUPPORTED_RANKING_STRATEGIES))
         parser.error(f"--strategy must be one of '{supported}'")
