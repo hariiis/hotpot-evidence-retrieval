@@ -24,14 +24,21 @@ sys.path.append(str(PROJECT_ROOT / "src" / "retrieval"))
 sys.path.append(str(PROJECT_ROOT / "src" / "eval"))
 
 from bm25 import BM25Retriever
-from graph_query_expansion import SUPPORTED_RANKING_STRATEGIES, expand_query
+from graph_query_expansion import (
+    DEFAULT_HOP_DECAY,
+    SUPPORTED_RANKING_STRATEGIES,
+    expand_query,
+)
 from metrics import mrr_at_k, ndcg_at_k, recall_at_k
 from utils.file_io import load_graph, load_jsonl, write_csv, write_jsonl
 
 
+DEFAULT_OUTPUT_ROOT = "reports/results/week5_query_expansion"
+
 PER_QUERY_COLUMNS = [
     "method",
     "hop",
+    "hop_decay",
     "top_n",
     "strategy",
     "k1",
@@ -46,6 +53,7 @@ PER_QUERY_COLUMNS = [
 SUMMARY_COLUMNS = [
     "method",
     "hop",
+    "hop_decay",
     "top_n",
     "strategy",
     "k1",
@@ -67,18 +75,21 @@ def parse_args():
     parser.add_argument("--query_concepts", required=True)
     parser.add_argument("--graph", required=True)
     parser.add_argument("--hop", type=int, default=1)
+    parser.add_argument("--hop_decay", type=float, default=DEFAULT_HOP_DECAY)
     parser.add_argument("--top_n", type=int, default=5)
     parser.add_argument("--strategy", default="edge_weight")
     parser.add_argument("--top_k", type=int, default=10)
     parser.add_argument("--k1", type=float, default=1.5)
     parser.add_argument("--b", type=float, default=0.75)
-    parser.add_argument("--output_dir", required=True)
+    parser.add_argument("--output_dir", default=None)
     args = parser.parse_args()
 
     if args.hop not in {0, 1, 2}:
         parser.error("--hop must be 0, 1, or 2")
     if args.top_n < 0:
         parser.error("--top_n must be greater than or equal to 0")
+    if not 0 <= args.hop_decay <= 1:
+        parser.error("--hop_decay must be between 0 and 1")
     if args.top_k < 10:
         parser.error("--top_k must be at least 10 to compute @10 metrics")
     if args.strategy not in SUPPORTED_RANKING_STRATEGIES:
@@ -124,6 +135,32 @@ def format_float(value):
     return f"{value:.6f}"
 
 
+def format_hop_decay_label(hop_decay):
+    """Return a compact hop-decay label for output directory names."""
+    return f"{hop_decay:.2f}".replace(".", "")
+
+
+def build_default_output_dir(args):
+    """Build a parameter-specific output directory when none is supplied."""
+    decay_label = format_hop_decay_label(args.hop_decay)
+
+    return (
+        Path(DEFAULT_OUTPUT_ROOT)
+        / (
+            f"hop{args.hop}_top{args.top_n}_{args.strategy}"
+            f"_decay{decay_label}"
+        )
+    )
+
+
+def resolve_output_dir(args):
+    """Use an explicit output directory or the parameter-specific default."""
+    if args.output_dir:
+        return Path(args.output_dir)
+
+    return build_default_output_dir(args)
+
+
 def run_query_expansion_retrieval(
     queries,
     query_concepts_by_id,
@@ -133,6 +170,7 @@ def run_query_expansion_retrieval(
     top_n,
     strategy,
     top_k,
+    hop_decay=DEFAULT_HOP_DECAY,
     blocked_concepts=None,
 ):
     """
@@ -161,6 +199,7 @@ def run_query_expansion_retrieval(
             hop=hop,
             top_n=top_n,
             strategy=strategy,
+            hop_decay=hop_decay,
             blocked_concepts=blocked_concepts,
         )
 
@@ -190,6 +229,10 @@ def run_query_expansion_retrieval(
                 ),
                 "expanded_concepts": expansion["expanded_concepts"],
                 "expanded_query": expansion["expanded_query"],
+                "hop": hop,
+                "top_n": top_n,
+                "strategy": strategy,
+                "hop_decay": hop_decay,
             }
         )
 
@@ -251,6 +294,7 @@ def add_experiment_columns(rows, args, method):
             {
                 "method": method,
                 "hop": args.hop,
+                "hop_decay": format_float(args.hop_decay),
                 "top_n": args.top_n,
                 "strategy": args.strategy,
                 "k1": format_float(args.k1),
@@ -271,6 +315,7 @@ def build_summary_row(args, method, num_queries, summary):
     return {
         "method": method,
         "hop": args.hop,
+        "hop_decay": format_float(args.hop_decay),
         "top_n": args.top_n,
         "strategy": args.strategy,
         "k1": format_float(args.k1),
@@ -306,6 +351,7 @@ def run_query_expansion_experiment(
     k1,
     b,
     output_dir,
+    hop_decay=DEFAULT_HOP_DECAY,
     blocked_concepts=None,
 ):
     """
@@ -327,6 +373,7 @@ def run_query_expansion_experiment(
             top_n=top_n,
             strategy=strategy,
             top_k=top_k,
+            hop_decay=hop_decay,
             blocked_concepts=blocked_concepts,
         )
     )
@@ -334,6 +381,7 @@ def run_query_expansion_experiment(
 
     args = SimpleNamespace(
         hop=hop,
+        hop_decay=hop_decay,
         top_n=top_n,
         strategy=strategy,
         k1=k1,
@@ -386,6 +434,7 @@ def main():
 
     # Build the corpus-level BM25 index once, then reuse it for every query.
     retriever = BM25Retriever(passages, k1=args.k1, b=args.b)
+    output_dir = resolve_output_dir(args)
     run_query_expansion_experiment(
         queries=queries,
         query_concepts_by_id=query_concepts_by_id,
@@ -398,7 +447,8 @@ def main():
         top_k=args.top_k,
         k1=args.k1,
         b=args.b,
-        output_dir=args.output_dir,
+        output_dir=output_dir,
+        hop_decay=args.hop_decay,
     )
 
 

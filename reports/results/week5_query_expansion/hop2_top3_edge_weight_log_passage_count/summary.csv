@@ -1,2 +1,2 @@
-method,hop,top_n,strategy,k1,b,num_queries,recall_at_5,recall_at_10,mrr_at_10,ndcg_at_10
-query_expansion_bm25,2,3,edge_weight_log_passage_count,1.500000,0.750000,100,0.491500,0.604000,0.606020,0.494637
+method,hop,hop_decay,top_n,strategy,k1,b,num_queries,recall_at_5,recall_at_10,mrr_at_10,ndcg_at_10
+query_expansion_bm25,2,0.500000,3,edge_weight_log_passage_count,1.500000,0.750000,100,0.410333,0.588167,0.560897,0.463151

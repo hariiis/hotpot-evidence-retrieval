@@ -19,7 +19,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.append(str(PROJECT_ROOT / "src"))
 sys.path.append(str(PROJECT_ROOT / "src" / "retrieval"))
 
-from graph_query_expansion import expand_query
+from graph_query_expansion import DEFAULT_HOP_DECAY, expand_query
 from utils.file_io import load_graph, load_jsonl, write_jsonl
 
 
@@ -113,6 +113,7 @@ def build_expansion_traces(
     graph,
     limit,
     hop,
+    hop_decay,
     top_n,
     qrels,
     passage_concepts,
@@ -131,6 +132,7 @@ def build_expansion_traces(
             query_concepts=concepts,
             graph=graph,
             hop=hop,
+            hop_decay=hop_decay,
             top_n=top_n,
         )
 
@@ -148,6 +150,9 @@ def build_expansion_traces(
             ],
             "expanded_concepts": expansion_trace["expanded_concepts"],
             "expanded_query": expansion_trace["expanded_query"],
+            "hop": hop,
+            "hop_decay": hop_decay,
+            "top_n": top_n,
             "gold_concepts": gold_concepts,
             "query_gold_overlap": find_query_gold_overlap(
                 expansion_trace["query_concepts"],
@@ -239,6 +244,12 @@ def parse_args():
         help="Expansion depth passed to expand_query.",
     )
     parser.add_argument(
+        "--hop_decay",
+        type=float,
+        default=DEFAULT_HOP_DECAY,
+        help="Multiplicative penalty applied to 2-hop path scores.",
+    )
+    parser.add_argument(
         "--top_n",
         type=int,
         default=5,
@@ -255,7 +266,12 @@ def parse_args():
         help="Optional Markdown output path for pretty-printed manual traces.",
     )
 
-    return parser.parse_args()
+    args = parser.parse_args()
+
+    if not 0 <= args.hop_decay <= 1:
+        parser.error("--hop_decay must be between 0 and 1")
+
+    return args
 
 
 def main():
@@ -275,6 +291,7 @@ def main():
         graph=graph,
         limit=args.limit,
         hop=args.hop,
+        hop_decay=args.hop_decay,
         top_n=args.top_n,
         qrels=qrels,
         passage_concepts=passage_concepts,

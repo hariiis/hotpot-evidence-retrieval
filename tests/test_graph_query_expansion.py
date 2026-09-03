@@ -146,6 +146,48 @@ def test_hop_2_can_find_second_hop_neighbor():
     assert "horror film" in expanded
 
 
+def test_hop_2_uses_average_edge_weight_with_decay():
+    """hop=2 path scores should be averaged and penalized by hop decay."""
+    graph = build_small_graph()
+
+    candidates = collect_expansion_candidates(
+        matched_graph_nodes=["doctor strange"],
+        graph=graph,
+        hop=2,
+    )
+
+    assert candidates["horror film"] == {"score": 1.25, "hop": 2}
+
+    custom_decay_candidates = collect_expansion_candidates(
+        matched_graph_nodes=["doctor strange"],
+        graph=graph,
+        hop=2,
+        hop_decay=0.25,
+    )
+
+    assert custom_decay_candidates["horror film"] == {
+        "score": 0.625,
+        "hop": 2,
+    }
+
+
+def test_duplicate_candidate_paths_keep_best_score_without_accumulating():
+    """Multiple paths to one concept should keep the best path, not sum paths."""
+    graph = nx.Graph()
+    graph.add_edge("source", "weak bridge", weight=1)
+    graph.add_edge("weak bridge", "shared target", weight=1)
+    graph.add_edge("source", "strong bridge", weight=4)
+    graph.add_edge("strong bridge", "shared target", weight=4)
+
+    candidates = collect_expansion_candidates(
+        matched_graph_nodes=["source"],
+        graph=graph,
+        hop=2,
+    )
+
+    assert candidates["shared target"] == {"score": 2.0, "hop": 2}
+
+
 def test_original_query_concepts_are_not_repeated_in_expansion():
     """Matched query concepts should not be appended again."""
     graph = build_small_graph()

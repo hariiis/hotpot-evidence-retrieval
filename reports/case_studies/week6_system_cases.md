@@ -24,11 +24,11 @@ Filtered expansion 按 graph node 的 `passage_count` 从高到低排序，将�
 | 编号 | 类别                                  | Cases                                                       |
 
 | 1    | bridge query 中有效                   | `q_000033`, `q_000021`, `q_000070`                          |
-| 2    | bridge query 中无效                   | `q_000057`, `q_000051`, `q_000078`                          |
+| 2    | bridge query 中无效                   | `q_000057`, `q_000051`, `q_000068`, `q_000078`              |
 | 3    | comparison query 中有效               | `q_000060`, `q_000049`                                      |
-| 4    | comparison query 中无效               | `q_000034`, `q_000100`                                      |
+| 4    | comparison query 中无效               | `q_000034`                                                  |
 | 5    | filtering 成功修复 query drift        | `q_000055`                                                  |
-| 6    | filtering 仍然失败                    | `q_000034`, `q_000057`, `q_000051`, `q_000100`, `q_000078`  |
+| 6    | filtering 仍然失败                    | `q_000034`, `q_000057`, `q_000051`, `q_000068`, `q_000078`  |
 
 第 6 类与第 2、4 类存在重叠：同一条 query 可以同时属于某种 query type 的无效 expansion case，并且属于 filtering 未能修复的 case。下文每个案例只展开一次，并在标题中标注全部所属类别。
 
@@ -214,28 +214,28 @@ Filtering 删除了 `men` 和 `university`，说明它确实识别并阻止了�
 **Week 5 配置说明：** Week 5 对该 query 使用 `hop=1, top_n=10`。本报告中的名次已按照 Week 6 统一的 `hop=1, top_n=5` 设置重算，不能直接沿用 Week 5 的 expansion ranks。
 
 
-### 案例 9：`q_000100` - comparison query 中无效；filtering 仍然失败
+### 案例 9：`q_000068` - bridge query 中无效；filtering 部分缓解但仍然失败
 
-**问题：** Are Yingkou and Fuding the same level of city?
+**问题：** What is the name of the singer who's song was released as the lead single from the album "Confessions", and that had popular song stuck behind for eight consecutive weeks?
 
 | System             | Recall@10 | MRR@10 | nDCG@10 |
 |---                 |---:       |---:    |---:     |
-| Baseline           | 1.000     | 1.000  | 0.832   |
-| Main expansion     | 1.000     | 0.500  | 0.580   |
-| Filtered expansion | 1.000     | 0.500  | 0.580   |
+| Baseline           | 1.000     | 1.000  | 1.000   |
+| Main expansion     | 1.000     | 0.167  | 0.403   |
+| Filtered expansion | 1.000     | 0.250  | 0.501   |
 
-| Gold passage | Rank: baseline -> main -> filtered |
-|---           |---                                  |
-| `Yingkou::0` | `1 -> 2 -> 2`                       |
-| `Fuding::0`  | `6 -> 8 -> 8`                       |
+| Gold passage             | Rank: baseline -> main -> filtered |
+|---                       |---                                  |
+| `Yeah! (Usher song)::4`  | `1 -> 6 -> 4`                       |
+| `I Don't Wanna Know::1`  | `2 -> 9 -> 5`                       |
 
-在 Week 6 的 1-hop 设置下，expansion 加入 `liaoning province`、`ecclesiastical`、`ecclesiastical province`、`imcheuven sis` 和 `northeast china`。Week 5 的 airport drift 不再出现，但新 concepts 仍然偏向 Yingkou 和无关的 province 含义，没有同时加强 Yingkou 与 Fuding。两个 gold passages 虽然仍在 top-10 内，但名次都下降。
+Baseline 已经把两个 gold passages 排在 rank 1 和 rank 2。Main expansion 加入 `billboard hot 100`、`ellie goulding`、`pooh`、`american` 和 `winnie`，使 query 从 Usher/"Confessions" 相关证据漂移到更泛的 pop-song chart 和 Ellie Goulding 主题。Recall@10 没有下降，但两个 gold passages 跌到 rank 6 和 rank 9，因此 MRR@10 和 nDCG@10 明显下降。
 
-Main expansion 选出的五个 expanded concepts 均不在 high-frequency blocklist 中，因此 filtering 没有改变 expanded query，检索结果也保持不变。
+Filtering 删除了 `pooh` 和 `american`，补入 `usher` 和 `charts`，因此两个 gold passages 回升到 rank 4 和 rank 5。但保留下来的 `billboard hot 100`、`ellie goulding`、`winnie`，加上新增的 `charts`，仍然增加了 pop/chart/song 方向的 lexical mass，使 BM25 继续优先匹配其他流行歌曲页面，无法恢复 baseline 的前两名排序。
 
-**判断：** 这是一个**常见的 comparison 退化模式**，只是严重程度低于 Week 5 的 2-hop failure。
+**判断：** 这是一个**常见的 bridge 退化模式**：当 baseline 已经很强时，额外 expanded concepts 容易扰乱 top ranks。Filtering 删除了部分错误词，但 replacement concepts 仍然没有准确指向 Usher/"Confessions" 这条 evidence chain，因此仍归为 filtering 未能完全修复的失败例。
 
-**Week 5 配置说明：** Week 5 使用 `hop=2, top_n=10`，因此其 airport-cluster ranks 不在本报告中复用。
+**Week 5 配置说明：** 重跑后的 Week 5 `hop=2, hop_decay=0.5, top_n=10` 中，该 query 也是明确负例：expanded concepts 包括 `ellie goulding`、`pooh`、`winnie`、`delirium` 和 `english singer`，使 `Yeah! (Usher song)::4` 从 rank 1 降到 rank 15，`I Don't Wanna Know::1` 从 rank 2 降到 rank 10。
 
 
 ### 案例 10：`q_000078` - bridge query 中无效；filtering 仍然失败
@@ -260,7 +260,7 @@ Main expansion 选出的五个 expanded concepts 均不在 high-frequency blockl
 
 **判断：** Evidence hops 朝不同方向变化是 expansion 不稳定的重要表现；但 `2538 -> 46` 仍未形成 top-10 gain 的具体幅度属于**特殊情况**。
 
-**Week 5 配置说明：** Week 5 使用 `hop=2, top_n=10`，本报告中的 ranks 使用 Week 6 的 1-hop 设置。
+**Week 5 配置说明：** 重跑后的 Week 5 `hop=2, hop_decay=0.5, top_n=10` 仍然失败，但失败方向从旧结果中的 Embassy/Nairobi/State Department cluster 变为 embassy/republic/honours drift：expanded concepts 包括 `embassy`、`receiving state`、`people's republic`、`people's republic china`、`nairobi` 和 `queen elizabeth ii`，三个 gold passages 均跌出 top-10。本报告中的 main/filtering ranks 仍使用 Week 6 的 1-hop 设置。
 
 
 ### 案例 11：`q_000055` - filtering 成功修复 query drift
@@ -294,7 +294,7 @@ MRR@10 从 0.500 恢复到 1.000，nDCG@10 也超过 main expansion 和 baseline
 
 Bridge query 在 expansion 补充具体的 entity、日期、别名或 answer attributes 时更容易受益。`q_000033` 和 `q_000021` 通过人名、日期与别名改善关键 evidence 的排序；`q_000070` 则利用 `annual knockout football competition` 将 answer-bearing passage 提升到 rank 1。
 
-Bridge query 中的 graph expansion 失败包含两种机制：一是 graph coverage 不足，导致 expansion 无法从关键 bridge concept 出发，如 `q_000057` 未匹配 `oversteering technique`，只能从 `series` 扩到 Teen Titans cluster；二是 expansion 从 matched nodes 产生错误方向，如 `q_000051` 和 `q_000078` 分别偏向错误年份、basketball 和 embassy-related concepts，并造成 evidence-hop 排名失衡。
+Bridge query 中的 graph expansion 失败包含两种机制：一是 graph coverage 不足，导致 expansion 无法从关键 bridge concept 出发，如 `q_000057` 未匹配 `oversteering technique`，只能从 `series` 扩到 Teen Titans cluster；二是 expansion 从 matched nodes 产生错误方向，如 `q_000051`、`q_000068` 和 `q_000078` 分别偏向错误年份、basketball、错误 singer/album cluster 和 embassy-related concepts，并造成 evidence-hop 排名失衡或 top-rank 退化。
 
 在全部 79 条 bridge queries 中，main expansion 的 nDCG@10 有 22 条改善、20 条不变、37 条下降。因此，具体而准确的 concepts 可以产生明显收益，但 bridge query 整体仍更常出现负向变化。
 
@@ -302,7 +302,7 @@ Bridge query 中的 graph expansion 失败包含两种机制：一是 graph cove
 
 Comparison query 是否有效，主要取决于 expansion 能否同时覆盖两个 comparison entities。`q_000060` 同时获得 Cypress 和 Ajuga 的 taxonomy concepts，因此两个 gold passages 都进入 top-10；`q_000049` 的 concepts 几乎只围绕 Silene，虽然 query-level metric 改善，但 Ferocactus evidence 继续下降，属于不完整的正例。
 
-当 expansion 偏向一个 entity 或从泛词进入错误 topic cluster 时，comparison query 容易退化。`q_000034` 从 `american` 扩展到 entertainment concepts，使两个原本位于 top-3 的 gold passages 都跌出 top-10；`q_000100` 的 concepts 主要加强 Yingkou 和无关的 province 含义，没有平衡覆盖 Fuding。
+当 expansion 偏向一个 entity 或从泛词进入错误 topic cluster 时，comparison query 容易退化。`q_000034` 从 `american` 扩展到 entertainment concepts，使两个原本位于 top-3 的 gold passages 都跌出 top-10。
 
 在 21 条 comparison queries 中，main expansion 的 nDCG@10 只有 3 条改善、3 条不变、15 条下降。Comparison 的 negative rate 高于 bridge，但由于样本量较小，该结果应视为描述性观察。
 
@@ -317,7 +317,7 @@ Comparison query 是否有效，主要取决于 expansion 能否同时覆盖两�
 
 ### Filtering 仍然失败
 
-Filtering 失败有两种情况。第一种是错误 concepts 不在 high-frequency blocklist 中，因此最终 expanded query 完全不变，例如 `q_000034`、`q_000057`、`q_000100` 和 `q_000078`。第二种是 filtering 成功删除泛词，但后续补入的 concepts 仍然错误，例如 `q_000051` 删除 `men` 和 `university` 后补入 `2016 17` 和 `boulder`，导致两个 gold passages 进一步跌出 top-10。
+Filtering 失败有三种原因。第一种是错误 concepts 不在 high-frequency blocklist 中，因此最终 expanded query 完全不变，例如 `q_000034`、`q_000057` 和 `q_000078`。第二种是 filtering 成功删除泛词，但后续补入的 concepts 仍然错误，例如 `q_000051` 删除 `men` 和 `university` 后补入 `2016 17` 和 `boulder`，导致两个 gold passages 进一步跌出 top-10。第三种是 replacement concepts 能降低部分明显噪声，但没有把 expansion 重新对齐到目标 evidence chain；当 baseline 本身已经很强时，即使 filtering 后的 query 看起来更合理，额外 lexical mass 仍可能扰乱 top ranks，例如 `q_000068`。
 
 在 26 条 selected concepts 发生变化的 queries 中，6 条 nDCG@10 改善、14 条不变、6 条下降。因此，top 1% `passage_count` filtering 能控制高频 concept noise，但无法判断 semantic relevance，也不能保证 replacement concepts 更适合当前 query。
 

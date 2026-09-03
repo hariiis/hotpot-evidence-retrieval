@@ -3,10 +3,12 @@
 ## 检查范围
 
 - Trace 机器读取文件: `data/results/query_expansion_trace_top10.jsonl`
-- Trace 可读 Markdown: `reports/results/week5_graph_expansion/query_expansion_trace_top10_readable.md`
+- Trace 可读 Markdown: `reports/results/week5_query_expansion/query_expansion_trace_top10_readable.md`
 - 标注机器读取文件: `data/results/query_expansion_trace_top10_labeled.jsonl`
-- 标注可读 Markdown: `reports/results/week5_graph_expansion/query_expansion_trace_top10_labeled_readable.md`
+- 标注可读 Markdown: `reports/results/week5_query_expansion/query_expansion_trace_top10_labeled_readable.md`
 - Query 范围: `q_000001` 到 `q_000010`
+- Expansion 配置: `hop=1`, `top_n=5`, `strategy=edge_weight`
+- 说明: 本文件分析的是早期 top-10 manual trace，用于人工判断 1-hop raw edge-weight expansion 的 concept quality；它不是 hop-2 结果，也不是 `edge_weight_log_passage_count` 结果。
 - 判断依据: `expanded_concepts` 是否命中或接近 `gold_concepts` 中的 K/U 概念，尤其是关键桥接实体、答案实体、答案属性和 comparison 判断属性。
 
 `query_gold_overlap` 表示原始 query concepts 与 gold concepts 的交集。

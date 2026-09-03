@@ -13,6 +13,7 @@ import math
 # Keep the default blocklist intentionally empty for the first implementation.
 # Callers can pass blocked_concepts when they want to filter noisy concepts.
 DEFAULT_BLOCKED_CONCEPTS = []
+DEFAULT_HOP_DECAY = 0.5
 SUPPORTED_RANKING_STRATEGIES = {
     "edge_weight",
     "edge_weight_log_passage_count",
@@ -48,7 +49,13 @@ def match_query_concepts(query_concepts, graph):
     return matched_graph_nodes, unmatched_query_concepts
 
 
-def collect_expansion_candidates(matched_graph_nodes, graph, hop=1, blocked_concepts=None,):
+def collect_expansion_candidates(
+    matched_graph_nodes,
+    graph,
+    hop=1,
+    hop_decay=DEFAULT_HOP_DECAY,
+    blocked_concepts=None,
+):
     """
     Collect 1-hop or 2-hop candidate concepts from matched graph nodes.
 
@@ -56,17 +63,20 @@ def collect_expansion_candidates(matched_graph_nodes, graph, hop=1, blocked_conc
         matched_graph_nodes: Query concepts that exist as graph nodes.
         graph: NetworkX concept graph.
         hop: Number of graph hops to expand. Supported values are 1 and 2.
+        hop_decay: Multiplicative penalty applied to 2-hop path scores.
         blocked_concepts: Optional set of concepts to exclude from candidates.
 
     Returns:
-        A dict keyed by candidate concept. Each value stores the best hop and
-        accumulated edge-weight score used by ranking.
+        A dict keyed by candidate concept. Each value stores the strongest
+        observed path score and the hop of that selected path.
 
     Raises:
-        ValueError: If hop is not 1 or 2.
+        ValueError: If hop is not 1 or 2, or if hop_decay is outside [0, 1].
     """
     if hop not in {1, 2}:
         raise ValueError("hop must be 1 or 2")
+    if not 0 <= hop_decay <= 1:
+        raise ValueError("hop_decay must be between 0 and 1")
 
     if blocked_concepts is None:
         blocked_concepts = DEFAULT_BLOCKED_CONCEPTS
@@ -88,12 +98,13 @@ def collect_expansion_candidates(matched_graph_nodes, graph, hop=1, blocked_conc
             if hop == 1:
                 continue
 
-            # For 2-hop expansion, score the path by adding both edge weights.
+            # Score 2-hop paths by average edge weight so longer paths do not
+            # get a mechanical advantage over direct neighbors.
             for second_hop_neighbor in graph.neighbors(neighbor):
                 path_score = (
                     _edge_weight(graph, source, neighbor)
                     + _edge_weight(graph, neighbor, second_hop_neighbor)
-                )
+                ) / 2 * hop_decay
                 _add_candidate(
                     candidates=candidates,
                     concept=second_hop_neighbor,
@@ -113,7 +124,7 @@ def rank_expansion_candidates(candidates, strategy="edge_weight", graph=None):
     Args:
         candidates: Candidate dict from collect_expansion_candidates().
         strategy: Ranking strategy. 
-            - "edge_weight" sorts by accumulated edge weights. 
+            - "edge_weight" sorts by best path edge score.
             - "edge_weight_log_passage_count" divides that score by
             log(2 + candidate passage_count).
         graph: NetworkX concept graph. Required for
@@ -173,7 +184,16 @@ def build_expanded_query(query, expanded_concepts):
     return f"{query} {expansion_text}"
 
 
-def expand_query(query, query_concepts, graph, hop=1, top_n=5, strategy="edge_weight", blocked_concepts=None,):
+def expand_query(
+    query,
+    query_concepts,
+    graph,
+    hop=1,
+    top_n=5,
+    strategy="edge_weight",
+    hop_decay=DEFAULT_HOP_DECAY,
+    blocked_concepts=None,
+):
     """
     Expand a query with graph-neighbor concepts and return a full trace.
 
@@ -185,6 +205,7 @@ def expand_query(query, query_concepts, graph, hop=1, top_n=5, strategy="edge_we
         top_n: Maximum number of concepts to append to the query.
         strategy: Candidate ranking strategy. Supported values are
             "edge_weight" and "edge_weight_log_passage_count".
+        hop_decay: Multiplicative penalty applied to 2-hop path scores.
         blocked_concepts: Optional set of concepts to filter from expansion.
 
     Returns:
@@ -192,13 +213,16 @@ def expand_query(query, query_concepts, graph, hop=1, top_n=5, strategy="edge_we
         unmatched concepts, selected expansion concepts, and expanded query.
 
     Raises:
-        ValueError: If hop is not 0, 1, or 2, or if top_n is negative.
+        ValueError: If hop is not 0, 1, or 2, if top_n is negative, or if
+        hop_decay is outside [0, 1].
     """
 
     if hop not in {0, 1, 2}:
         raise ValueError("hop must be 0, 1, or 2")
     if top_n < 0:
         raise ValueError("top_n must be greater than or equal to 0")
+    if not 0 <= hop_decay <= 1:
+        raise ValueError("hop_decay must be between 0 and 1")
 
     query_concepts = list(query_concepts)
     matched_graph_nodes, unmatched_query_concepts = match_query_concepts(
@@ -213,6 +237,10 @@ def expand_query(query, query_concepts, graph, hop=1, top_n=5, strategy="edge_we
         "unmatched_query_concepts": unmatched_query_concepts,
         "expanded_concepts": [],
         "expanded_query": query,
+        "hop": hop,
+        "top_n": top_n,
+        "strategy": strategy,
+        "hop_decay": hop_decay,
     }
 
     # No-expansion cases still return the same trace shape for downstream use.
@@ -223,6 +251,7 @@ def expand_query(query, query_concepts, graph, hop=1, top_n=5, strategy="edge_we
         matched_graph_nodes=matched_graph_nodes,
         graph=graph,
         hop=hop,
+        hop_decay=hop_decay,
         blocked_concepts=blocked_concepts,
     )
     ranked_candidates = rank_expansion_candidates(
@@ -271,9 +300,17 @@ def _add_candidate(
     if concept in query_node_set or concept in blocked_concepts:
         return
 
-    if concept not in candidates:
-        candidates[concept] = {"score": 0, "hop": hop}
+    current = candidates.get(concept)
+    if current is None or _is_better_candidate(score, hop, current):
+        candidates[concept] = {"score": score, "hop": hop}
 
-    # Multiple paths can reach the same candidate; accumulate evidence from all paths.
-    candidates[concept]["score"] += score
-    candidates[concept]["hop"] = min(candidates[concept]["hop"], hop)
+
+def _is_better_candidate(score, hop, current):
+    """Return True when a newly observed path should replace the current one."""
+    return (
+        score > current["score"]
+        or (
+            score == current["score"]
+            and hop < current["hop"]
+        )
+    )

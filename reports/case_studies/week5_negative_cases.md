@@ -4,7 +4,7 @@
 
 - `hop=1, top_n=5`：1-hop 下已经会被泛词 source node 带偏。
 - `hop=1, top_n=10`：hop 没变，但 top_n 过大引入更多 tail noise。
-- `hop=2, top_n=10`：2-hop 扩大候选范围后，噪声主题簇更容易进入 query。
+- `hop=2, hop_decay=0.5, top_n=10`：2-hop 经过路径平均和可靠性折扣后，仍可能引入远距离噪声主题簇。
 
 Baseline 均为 `hop=0, top_n=0` 的 BM25 only。Rank 变化用同一个 BM25 retriever 对完整 passage corpus 重新排序得到，不只依赖保存的 top-10。
 
@@ -59,39 +59,39 @@ Baseline 均为 `hop=0, top_n=0` 的 BM25 only。Rank 变化用同一个 BM25 re
 
 **原因分析。** 噪声 expanded concepts 主要是 `men`、`university`、`men's basketball team`、`2016 17`、`boulder` 和 `coors events center`。本例没有典型的 `american`、`film` hub，但有 `conference`、`colorado`、`university` 这类体育/学校泛节点，导致 expansion 从 2009 football season drift 到 Colorado basketball 和其他年份的 football teams。这里 hop 仍然是 1，因此问题不是 hop 太大；关键问题是 `top_n=10` 太多，把后排 tail concepts 也加入 query，覆盖了原始 query 中的 `2009`、`Big 12`、football season 约束。最终发生 query drift。
 
-## Case 4: `q_000100`
+## Case 4: `q_000068`
 
 | Field | Value |
 |---|---|
-| Expansion setting | `hop=2`, `top_n=10`, `strategy=edge_weight_log_passage_count` |
-| Query | Are Yingkou and Fuding the same level of city? |
-| Query concepts | `yingkou`, `level`, `city` |
-| Matched graph nodes | `yingkou`, `level`, `city` |
-| Expanded concepts | `central business district`, `iata`, `8 mi`, `form 5010`, `icao ktta`, `jetport sanford lee county`, `lee county`, `public use airport`, `raleigh exec`, `raleigh exec jetport` |
-| Gold evidence | `Yingkou::0`; `Fuding::0` |
-| Baseline top-5 | `Yingkou::0`; `Bayuquan Railway Station::1`; `Yingkou East Railway Station::1`; `Yingkou Lanqi Airport::0`; `Tongcheng Subdistrict, Fuding::0` |
-| Expansion top-5 | `Raleigh Executive Jetport::0`; `Pensacola International Airport::0`; `Yingkou Lanqi Airport::0`; `Raleigh Executive Jetport::1`; `John Glenn Columbus International Airport::0` |
-| Metric change | Recall@5 `0.50 -> 0.00`; Recall@10 `1.00 -> 0.00`; MRR@10 `1.000 -> 0.000`; nDCG@10 `0.832 -> 0.000` |
-| Gold rank change | `Yingkou::0`: `1 -> 11`; `Fuding::0`: `6 -> 16` |
+| Expansion setting | `hop=2`, `hop_decay=0.5`, `top_n=10`, `strategy=edge_weight_log_passage_count` |
+| Query | What is the name of the singer who's song was released as the lead single from the album "Confessions", and that had popular song stuck behind for eight consecutive weeks? |
+| Query concepts | `consecutive weeks`, `singer`, `song`, `lead`, `album confessions`, `popular song` |
+| Matched graph nodes | `consecutive weeks`, `singer`, `song`, `lead` |
+| Expanded concepts | `ellie goulding`, `pooh`, `winnie`, `2015`, `1977 musical film`, `amalgamation`, `english singer ellie goulding`, `delirium`, `english singer`, `1 2 million` |
+| Gold evidence | `I Don't Wanna Know::1`; `Yeah! (Usher song)::4` |
+| Baseline top-5 | `Yeah! (Usher song)::4`; `I Don't Wanna Know::1`; `Feel Good Inc.::1`; `Stay (Sugarland song)::2`; `Outside (Calvin Harris song)::1` |
+| Expansion top-5 | `Army (Ellie Goulding song)::0`; `On My Mind (Ellie Goulding song)::0`; `Outside (Calvin Harris song)::1`; `Something in the Way You Move::0`; `Delirium (Ellie Goulding album)::0` |
+| Metric change | Recall@5 `1.00 -> 0.00`; Recall@10 `1.00 -> 0.50`; MRR@10 `1.000 -> 0.100`; nDCG@10 `1.000 -> 0.177` |
+| Gold rank change | `I Don't Wanna Know::1`: `2 -> 10`; `Yeah! (Usher song)::4`: `1 -> 15` |
 
-**原因分析。** 噪声 expanded concepts 是 `iata`、`form 5010`、`icao ktta`、`jetport sanford lee county`、`lee county`、`public use airport`、`raleigh exec` 和 `raleigh exec jetport`。本例没有 `american`、`film`，但 `city` 和 `level` 在 2-hop expansion 下连接到了 airport/jetport 主题簇。这里 hop 太大是核心问题：1-hop 可能还能停留在城市相关邻居，2-hop 已经跳到远距离机场节点；同时 `top_n=10` 把整个 airport cluster 加入 query，使 BM25 明显偏向机场页面。最终发生严重 query drift，两个 gold passages 都跌出 top-10。
+**原因分析。** 重跑后的 2-hop 使用 `hop_decay=0.5`，但仍然从 `singer`、`song`、`lead` 这类泛 source nodes 进入 Ellie Goulding / Delirium 主题簇。`ellie goulding`、`english singer ellie goulding`、`delirium` 和 `english singer` 与原 query 的音乐词面高度匹配，却把目标从 Usher 的 "Confessions" 相关证据拉向另一个 singer/album cluster。这里的问题不是 2-hop 分数被边数相加放大，而是远距离候选本身语义漂移；`top_n=10` 又把错误主题簇完整加入 query，使两个 gold passages 一个降到 rank 10，另一个跌出 top-10。
 
 ## Case 5: `q_000078`
 
 | Field | Value |
 |---|---|
-| Expansion setting | `hop=2`, `top_n=10`, `strategy=edge_weight_log_passage_count` |
+| Expansion setting | `hop=2`, `hop_decay=0.5`, `top_n=10`, `strategy=edge_weight_log_passage_count` |
 | Query | Alvaro Mexia had a diplomatic mission with which tribe of indigenous people? |
 | Query concepts | `alvaro mexia`, `diplomatic mission`, `indigenous people` |
 | Matched graph nodes | `alvaro mexia`, `diplomatic mission` |
-| Expanded concepts | `embassy`, `receiving state`, `embassy nairobi`, `republic kenya`, `state department`, `united states america`, `consulates`, `country's diplomatic representatives`, `resident mission`, `republic` |
+| Expanded concepts | `embassy`, `receiving state`, `people's republic`, `people's republic china`, `nairobi`, `republic`, `good works`, `orders`, `queen elizabeth ii`, `citizens` |
 | Gold evidence | `Alvaro Mexia::0`; `Alvaro Mexia::1`; `Indigenous peoples of Florida::2` |
 | Baseline top-5 | `Alvaro Mexia::0`; `Alvaro Mexia::1`; `Diplomatic mission::1`; `List of diplomatic missions of Azerbaijan::3`; `Diplomatic mission::0` |
-| Expansion top-5 | `Embassy of the United States, Nairobi::0`; `Diplomatic mission::1`; `Embassy of the United States, Nairobi::1`; `Diplomatic mission::0`; `Embassy of the United States, Nairobi::3` |
-| Metric change | Recall@5 `0.667 -> 0.00`; Recall@10 `0.667 -> 0.333`; MRR@10 `1.000 -> 0.100`; nDCG@10 `0.765 -> 0.136` |
-| Gold rank change | `Alvaro Mexia::0`: `1 -> 10`; `Alvaro Mexia::1`: `2 -> 14`; `Indigenous peoples of Florida::2`: `2538 -> 2657` |
+| Expansion top-5 | `1965 Birthday Honours::0`; `2013 Birthday Honours::0`; `2014 Birthday Honours::0`; `2015 Birthday Honours::0`; `2016 Birthday Honours::0` |
+| Metric change | Recall@5 `0.667 -> 0.00`; Recall@10 `0.667 -> 0.00`; MRR@10 `1.000 -> 0.000`; nDCG@10 `0.765 -> 0.000` |
+| Gold rank change | `Alvaro Mexia::0`: `1 -> 19`; `Alvaro Mexia::1`: `2 -> 25`; `Indigenous peoples of Florida::2`: `2538 -> 2584` |
 
-**原因分析。** 噪声 expanded concepts 主要是 `embassy nairobi`、`republic kenya`、`state department`、`united states america`、`consulates`、`country's diplomatic representatives`、`resident mission` 和 `republic`。这里出现了 `united states america` 这种泛国家 hub，也出现了 `diplomatic mission` 这个泛 source hub。失败既和 hop 太大有关，也和 `top_n=10` 太多有关：2-hop 把 `diplomatic mission` 扩到 Embassy/Nairobi/State Department 主题，top_n=10 又把这些远距离 concepts 大量拼进 query。最终发生 query drift，原本 rank 1、2 的 Alvaro Mexia gold passages 被 embassy pages 挤下去。
+**原因分析。** 重跑后，`hop_decay=0.5` 降低了部分 2-hop 候选分数，但 `diplomatic mission` 仍然扩出了 `embassy`、`receiving state`、`nairobi`、`republic` 等外交主题词，2-hop 又补入 `people's republic`、`people's republic china`、`good works`、`orders`、`queen elizabeth ii` 和 `citizens`。这些词把 BM25 拉向 embassy、state/republic 和 honours 类页面，原本 rank 1、2 的 Alvaro Mexia evidence 全部跌出 top-10。这个 case 说明 hop decay 修复了分数尺度问题，但不能单独判断 2-hop concept 是否语义可靠。
 
 ## 负例总结
 
@@ -101,7 +101,7 @@ Baseline 均为 `hop=0, top_n=0` 的 BM25 only。Rank 变化用同一个 BM25 re
     - `american`、`series`、`city`、`diplomatic mission`、`conference` 这类 source node 会产生 lexical matching 很强但语义错误的 neighbors
     - 同时 BM25 会把 appended concepts 当作普通 query terms，因此 `actor`、`american`、`song`、`university`、`embassy`、`airport` 等词可能压过原始     query 中真正重要的实体约束。
 2. **hop=2 更容易引入远距离噪声。**:
-     Case 4 和 Case 5 显示，2-hop 会把城市 query 拉到 airport cluster，把 diplomatic mission query 拉到 embassy/state department cluster。
+     Case 4 和 Case 5 显示，即使用 `hop_decay=0.5`，2-hop 仍可能把音乐 query 拉到错误 singer/album cluster，把 diplomatic mission query 拉到 embassy/republic/honours cluster。
 3. **top_n 太大会放大 tail noise。**:
      Case 3 在 `hop=1` 下已经失败，主要原因是 `top_n=10` 把 `men's basketball team`、`2016 17`、`coors events center` 等后排噪声概念加入 query。
 4. **概念抽取缺口会放大失败。**:
@@ -113,4 +113,4 @@ Graph expansion 最适合那些能通过 graph 补充 **具体别名、日期、
 
 最常见的失败模式是 **泛 source nodes 和 hub concepts 导致 query drift**。`american`、`film`、`series`、`song`、`team`、`conference`、`city`、`diplomatic mission` 这类概念应该作为 source nodes 和 candidate concepts 被过滤或强降权。
 
-当前最合适的设置是 **`hop=1`，`top_n=3` 到 `5`**。如果目标是 ranking quality，`top_n=3` 更稳，因为它限制了噪声；如果目标是 Recall@10，`top_n=5` 有时能找回更多 evidence，但 drift 风险更高。在当前方法下，不建议使用 `hop=2` 或 `top_n=10`。
+当前最合适的设置仍是 **`hop=1`，`top_n=3` 到 `5`**。如果目标是 ranking quality，`top_n=3` 更稳，因为它限制了噪声；如果目标是 Recall@10，`top_n=5` 有时能找回更多 evidence，但 drift 风险更高。重跑后的 `hop=2, hop_decay=0.5` 消除了边数相加带来的分数优势，但仍没有解决远距离 concept 语义漂移，因此现阶段不建议使用 `hop=2` 或 `top_n=10` 作为主设置。
