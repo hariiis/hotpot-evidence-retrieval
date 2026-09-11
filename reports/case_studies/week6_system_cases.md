@@ -1,347 +1,256 @@
 # Week 6 系统案例分析
 
-本报告复用 Week 5 的 5 个 positive cases 和 5 个 negative cases，并新增 1 个 filtering 成功案例 `q_000055`。所有案例统一按照 Week 6 的实验设置重新比较 BM25 baseline、main expansion 和 filtered expansion，避免混用 Week 5 中不同 `hop` 或 `top_n` 设置下的结果。
-
+本报告使用 corrected best-path scoring 后的 Week 6 结果，统一比较 BM25 baseline、main expansion 和 filtered expansion。Week 6 main expansion 已统一为 `hop=1, top_n=3, edge_weight`；filtered expansion 也在这个 main expansion 基础上运行。
 
 ## 范围与对比定义
 
-### 系统设置
+| System | Retrieval query | Expansion setting | Filtering |
+|---|---|---|---|
+| Baseline | Original query | `hop=0, top_n=0` | Off |
+| Main | Original query + graph concepts | `hop=1, top_n=3`, `edge_weight` | Off |
+| Filtered | Original query + allowed graph concepts | `hop=1, top_n=3`, `edge_weight` | On |
 
-| System    | Retrieval query                         | Expansion setting                                 | Filtering |
-|---        |---                                      |---                                                |---        |
-| Baseline  | Original query                          | `hop=0, top_n=0`                                  | Off       |
-| Main      | Original query + graph concepts         | `hop=1, top_n=5`, `edge_weight_log_passage_count` | Off       |
-| Filtered  | Original query + allowed graph concepts | `hop=1, top_n=5`, `edge_weight_log_passage_count` | On        |
+Filtered expansion 按 graph node 的 `passage_count` 从高到低排序，将最高频的 top 1% concepts 加入 blocklist。原始 query 和 concept graph 不会被删除或修改。
 
-Filtered expansion 按 graph node 的 `passage_count` 从高到低排序，将最高频的 top 1% concepts 加入 blocklist。这些 concepts 不会被选为 expanded concepts，但 original query 和 concept graph 不会被删除或修改。
+本轮 query expansion 使用 best-path scoring：同一个 candidate concept 被多条路径命中时只保留最佳路径，不再累加。
 
-### 普遍性判定
+## Aggregate Results
 
-“普遍/常见”表示该变化方向与 query-level aggregate distribution 一致，或在相应 query type 中频繁出现；“特殊”表示该案例属于较少见的受益方向，或依赖一组异常精确的 expanded concepts。该标签只用于描述观察到的模式，不表示统计显著性。comparison 只有 21 条 query，因此相关概括需要比 bridge 更谨慎。
+| System | Recall@10 | MRR@10 | nDCG@10 | Delta Recall@10 | Delta MRR@10 | Delta nDCG@10 |
+|---|---:|---:|---:|---:|---:|---:|
+| Baseline | 0.632333 | 0.755694 | 0.585073 | 0.000000 | 0.000000 | 0.000000 |
+| Main expansion | 0.601500 | 0.626385 | 0.502265 | -0.030833 | -0.129309 | -0.082808 |
+| Filtered expansion | 0.609000 | 0.596385 | 0.497250 | -0.023333 | -0.159309 | -0.087823 |
 
-## 具体案例分类
+Main expansion 比旧 Week 6 setting 更强，但仍低于 BM25 baseline。Filtering 相对 main expansion 提高 Recall@10，却降低 MRR@10 和 nDCG@10。Query-level delta 显示 main expansion 的 `nDCG@10` 为 12 positive / 40 zero / 48 negative；filtered expansion 为 14 positive / 38 zero / 48 negative。
 
-| 编号 | 类别                                  | Cases                                                       |
+## 具体案例
 
-| 1    | bridge query 中有效                   | `q_000033`, `q_000021`, `q_000070`                          |
-| 2    | bridge query 中无效                   | `q_000057`, `q_000051`, `q_000068`, `q_000078`              |
-| 3    | comparison query 中有效               | `q_000060`, `q_000049`                                      |
-| 4    | comparison query 中无效               | `q_000034`                                                  |
-| 5    | filtering 成功修复 query drift        | `q_000055`                                                  |
-| 6    | filtering 仍然失败                    | `q_000034`, `q_000057`, `q_000051`, `q_000068`, `q_000078`  |
+### Case 1: `q_000033` - bridge 排序正例；filtering 伤害
 
-第 6 类与第 2、4 类存在重叠：同一条 query 可以同时属于某种 query type 的无效 expansion case，并且属于 filtering 未能修复的 case。下文每个案例只展开一次，并在标题中标注全部所属类别。
+**Question:** Which French ace pilot and adventurer fly L'Oiseau Blanc?
 
-## 案例详情
-
-### 案例 1：`q_000033` - bridge query 中有效
-
-**问题：** Which French ace pilot and adventurer fly L'Oiseau Blanc?
-
-| System             | Recall@10 | MRR@10 | nDCG@10 |
-|---                 |---:       |---:    |---:     |
-| Baseline           | 0.500     | 0.333  | 0.307   |
-| Main expansion     | 1.000     | 1.000  | 0.807   |
-| Filtered expansion | 1.000     | 1.000  | 0.807   |
-
-| Gold passage           | Rank: baseline -> main -> filtered  |
-|---                     |---                                  |
-| `Charles Nungesser::0` | `3 -> 1 -> 1`                       |
-| `L'Oiseau Blanc::1`    | `26 -> 8 -> 8`                      |
-
-Main expansion 加入 `15 march`、`15 march 1892`、`charles eug ne`、`charles eug ne jules marie nungesser` 和 `jules marie nungesser`。这些具体的人名与日期线索和 Nungesser evidence 直接重合，使第一个 gold passage 升至 rank 1，并将第二个 evidence hop 从 rank 26 拉入 top-10。
-
-Filtering 没有删除任何 selected concept，因此 filtered expansion 与 main expansion 完全相同。
-
-**判断：** 这是一个**特殊的正例**。bridge 中只有 22/79 条 query 的 nDCG@10 改善，而 37/79 条下降；本例的大幅收益依赖一组非常具体的人名和日期 concepts。
-
-
-### 案例 2：`q_000060` - comparison query 中有效
-
-**问题：** Are both Cypress and Ajuga genera?
-
-| System             | Recall@10 | MRR@10 | nDCG@10 |
-|---                 |---:       |---:    |---:     |
-| Baseline           | 0.000     | 0.000  | 0.000   |
-| Main expansion     | 1.000     | 0.167  | 0.412   |
-| Filtered expansion | 1.000     | 0.167  | 0.412   |
+| System | Recall@10 | MRR@10 | nDCG@10 |
+|---|---:|---:|---:|
+| Baseline | 0.500 | 0.333 | 0.307 |
+| Main expansion | 0.500 | 1.000 | 0.613 |
+| Filtered expansion | 0.500 | 0.500 | 0.387 |
 
 | Gold passage | Rank: baseline -> main -> filtered |
-|---           |---                                  |
-| `Cypress::0` | `20 -> 6 -> 6`                      |
-| `Ajuga::0`   | `25 -> 8 -> 8`                      |
+|---|---|
+| `Charles Nungesser::0` | `3 -> 1 -> 2` |
+| `L'Oiseau Blanc::1` | `26 -> 50 -> 68` |
 
-Expansion 加入 `genera`、`cupressus`、`family cupressaceae`、`lamiaceae` 和 `cupressaceae`。这组 concepts 同时包含 Cypress 和 Ajuga 的 taxonomy evidence，因此两个 gold passages 都从 top-10 外进入 top-10，没有出现只扩展其中一个 comparison entity 的失衡。
+Main expansion 加入 `english`、`8 1927` 和 `chief`，把 `Charles Nungesser::0` 推到 rank 1。Filtering 删除 `english` 后补入 `june 24`，使首个 gold passage 从 rank 1 回落到 rank 2，且第二个 evidence hop 更远。
 
-Filtering 没有改变 selected concepts，也没有改变检索结果。
+**判断：** Main expansion 的收益是局部排序收益，因为 `8 1927` 等词把检索分数集中到 Nungesser 的飞行员经历和 1927 年飞行事件上。Filtering 删除 `english` 后，替代词 `june 24` 与目标人物和飞机关系较弱，所以既没有保住 rank 1，也没有改善第二个 evidence hop。
 
-**判断：** 这是一个**特殊的 comparison 正例**。21 条 comparison queries 中只有 3 条在 main expansion 下改善 nDCG@10。
+### Case 2: `q_000026` - bridge 召回正例
 
+**Question:** Who was the writer of These Boots Are Made for Walkin' and who died in 2007?
 
-### 案例 3：`q_000021` - bridge query 中有效
+| System | Recall@10 | MRR@10 | nDCG@10 |
+|---|---:|---:|---:|
+| Baseline | 0.500 | 0.500 | 0.387 |
+| Main expansion | 1.000 | 0.500 | 0.571 |
+| Filtered expansion | 1.000 | 0.333 | 0.491 |
 
-**问题：** Which other Mexican Formula One race car driver has held the podium besides the Force India driver born in 1990?
+| Gold passage | Rank: baseline -> main -> filtered |
+|---|---|
+| `These Boots Are Made for Walkin'::0` | `2 -> 2 -> 3` |
+| `Lee Hazlewood::0` | `106 -> 9 -> 9` |
 
-| System             | Recall@10 | MRR@10 | nDCG@10 |
-|---                 |---:       |---:    |---:     |
-| Baseline           | 0.667     | 0.333  | 0.437   |
-| Main expansion     | 0.667     | 1.000  | 0.765   |
-| Filtered expansion | 0.667     | 1.000  | 0.765   |
+Main expansion 加入 `nancy sinatra`、`producer` 和 `song`，把 writer-side evidence `Lee Hazlewood::0` 拉入 top-10。Filtering 将 `song` 替换为 `1966`，recall 保持，但排序略差。
 
-| Gold passage                         | Rank: baseline -> main -> filtered |
-|---                                   |---                                  |
-| `Sergio Pérez::0`                    | `3 -> 1 -> 1`                       |
-| `Formula One drivers from Mexico::2` | `4 -> 2 -> 2`                       |
-| `Formula One drivers from Mexico::1` | `19 -> 21 -> 21`                    |
+**判断：** 这是 graph expansion 补足缺失 bridge hop 的清楚正例：`producer` 和 `song` 同时连接歌曲页面与创作者信息，因此 Lee Hazlewood 从 rank 106 进入 top-10。Filtering 把仍有帮助的 `song` 换成日期 `1966`，没有增加新的语义连接，所以 recall 不变而首个 gold passage 排名变差。
 
-Expansion 加入 `sergio p rez`、`26 january 1990`、`checo p rez`、`mexican racing driver` 和 `sahara force india f1 team`，显著加强了 Sergio Perez 相关 evidence。前两个 gold passages 分别升至 rank 1 和 rank 2，但第三个 gold passage 从 rank 19 降至 rank 21。
+### Case 3: `q_000060` - comparison 局部正例
 
-因此，本例的收益主要是已有 top-10 evidence 的排序改善，而不是召回更多 gold passages。Filtering 没有改变 selected concepts。
+**Question:** Are both Cypress and Ajuga genera?
 
-**判断：** 这是一个**特殊但不完整的正例**。MRR@10 和 nDCG@10 明显改善，但 Recall@10 不变，而且仍有一个 evidence hop 受到伤害。
+| System | Recall@10 | MRR@10 | nDCG@10 |
+|---|---:|---:|---:|
+| Baseline | 0.000 | 0.000 | 0.000 |
+| Main expansion | 0.500 | 0.200 | 0.237 |
+| Filtered expansion | 0.500 | 0.200 | 0.237 |
 
+| Gold passage | Rank: baseline -> main -> filtered |
+|---|---|
+| `Cypress::0` | `20 -> 5 -> 5` |
+| `Ajuga::0` | `25 -> 13 -> 13` |
 
-### 案例 4：`q_000070` - bridge query 中有效
+Main expansion 加入 `cupressaceae`、`cupressus` 和 `family cupressaceae`，使 Cypress evidence 进入 top-5。Filtering 没有改变 selected concepts。
 
-**问题：** The 2017-18 Wigan Athletic F.C. season will be a year in which the team competes in the league cup known as what for sponsorship reasons?
+**判断：** 这是 comparison 的局部正例，因为 `cupressaceae`、`cupressus` 等 taxonomy concepts 与 Cypress 的页面和证据表述高度重合。top-3 raw edge-weight 的候选预算集中在 Cypress 一侧，且没有覆盖 Ajuga 所需的 genus/taxonomy signal，所以只能改善一个 entity。
 
-| System             | Recall@10 | MRR@10 | nDCG@10 |
-|---                 |---:       |---:    |---:     |
-| Baseline           | 0.500     | 0.167  | 0.218   |
-| Main expansion     | 0.500     | 1.000  | 0.613   |
-| Filtered expansion | 0.500     | 1.000  | 0.613   |
+### Case 4: `q_000049` - comparison 局部正例
 
-| Gold passage                            | Rank: baseline -> main -> filtered |
-|---                                      |---                                  |
-| `EFL Cup::0`                            | `6 -> 1 -> 1`                       |
-| `2017–18 Wigan Athletic F.C. season::1` | `13 -> 25 -> 22`                    |
+**Question:** Are Ferocactus and Silene both types of plant?
 
-Main expansion 中的 `annual knockout football competition` 能直接加强 `EFL Cup::0`，但同时引入了无关的 `hornets`。Filtering 删除 `hornets` 后，候选列表补入与答案直接相关的 `carabao cup`。
+| System | Recall@10 | MRR@10 | nDCG@10 |
+|---|---:|---:|---:|
+| Baseline | 0.000 | 0.000 | 0.000 |
+| Main expansion | 0.500 | 0.167 | 0.218 |
+| Filtered expansion | 0.500 | 0.167 | 0.218 |
 
-Filtered expansion 的语义更干净，并将 season passage 从 rank 25 提升到 rank 22，但两个系统的 top-10 metrics 完全相同，因为该 passage 仍在 top-10 外。
+| Gold passage | Rank: baseline -> main -> filtered |
+|---|---|
+| `Silene::0` | `19 -> 6 -> 6` |
+| `Ferocactus::0` | `13 -> 20 -> 20` |
 
-**判断：** Filtering 确实删除了一个错误 concept，但语义清理没有转化为 cutoff-level metric gain。这是一个**特殊的局部正例**，不能据此认为 filtering 普遍有效。
+Expansion 加入 `flowering plant`、`species` 和 `caryophyllaceae`，帮助 `Silene::0` 进入 top-10，但没有帮助 `Ferocactus::0`。Filtering 没有改变结果。
 
+**判断：** Query-level metric 改善，是因为 `flowering plant` 和 `caryophyllaceae` 直接命中 Silene 的分类描述，足以把该 passage 拉进 top-10。Ferocactus 需要 cactus、barrel 或 spines 等另一组语义线索，但 top-3 没有提供这些词，因此 expansion 偏向一个 entity，无法完成 balanced comparison。
 
-### 案例 5：`q_000049` - comparison query 中有效
+### Case 5: `q_000034` - comparison 失败；filtering 无效
 
-**问题：** Are Ferocactus and Silene both types of plant?
+**Question:** Are Freakonomics and In the Realm of the Hackers both American documentaries?
 
-| System             | Recall@10 | MRR@10 | nDCG@10 |
-|---                 |---:       |---:    |---:     |
-| Baseline           | 0.000     | 0.000  | 0.000   |
-| Main expansion     | 0.500     | 0.333  | 0.307   |
-| Filtered expansion | 0.500     | 0.333  | 0.307   |
+| System | Recall@10 | MRR@10 | nDCG@10 |
+|---|---:|---:|---:|
+| Baseline | 1.000 | 0.500 | 0.693 |
+| Main expansion | 0.000 | 0.000 | 0.000 |
+| Filtered expansion | 0.000 | 0.000 | 0.000 |
 
-| Gold passage    | Rank: baseline -> main -> filtered |
-|---              |---                                  |
-| `Silene::0`     | `19 -> 3 -> 3`                      |
-| `Ferocactus::0` | `13 -> 17 -> 17`                    |
+| Gold passage | Rank: baseline -> main -> filtered |
+|---|---|
+| `In the Realm of the Hackers::0` | `2 -> 13 -> 21` |
+| `Freakonomics (film)::0` | `3 -> 26 -> 33` |
 
-Selected concepts 为 `flowering plant`、`species`、`caryophyllaceae`、`pink family` 和 `genus silene`，几乎全部围绕 Silene。它们将 `Silene::0` 从 rank 19 提升到 rank 3，却把 `Ferocactus::0` 从 rank 13 降到 rank 17。
+Expansion 从 `american` 等 source nodes 扩出 `actor`、`american animated television series` 和 `july`，把 documentary comparison 带向 entertainment cluster。Filtering 将 `july` 替换为 `nicolas cage`，仍没有回到 documentary evidence chain。
 
-这些 concepts 都不在 high-frequency blocklist 中，因此 filtering 没有改变结果。
+**判断：** 这是典型 semantic drift：`american` 虽然与问题表面词一致，却通过 graph 连接到 actor 和 animated television 等 entertainment cluster，导致两个原本靠前的 documentary passages 同时下沉。Filtering 只按 passage frequency 删除候选，无法判断 `nicolas cage` 等替代词的语义方向，因此没有修复 drift。
 
-**判断：** 这是一个**特殊且不完整的 comparison 正例**。Query-level metric 虽然改善，但 expansion 明显偏向一个 comparison entity，仍保留了 comparison query 容易失衡的问题。
+### Case 6: `q_000057` - bridge 排序退化；filtering 无效
 
+**Question:** D1NZ is a series based on what oversteering technique?
 
-### 案例 6：`q_000034` - comparison query 中无效；filtering 仍然失败
+| System | Recall@10 | MRR@10 | nDCG@10 |
+|---|---:|---:|---:|
+| Baseline | 0.500 | 1.000 | 0.613 |
+| Main expansion | 0.500 | 0.167 | 0.218 |
+| Filtered expansion | 0.500 | 0.167 | 0.218 |
 
-**问题：** Are Freakonomics and In the Realm of the Hackers both American documentaries?
+| Gold passage | Rank: baseline -> main -> filtered |
+|---|---|
+| `D1NZ::0` | `1 -> 6 -> 6` |
+| `Drifting (motorsport)::0` | `42 -> 71 -> 62` |
 
-| System             | Recall@10 | MRR@10 | nDCG@10 |
-|---                 |---:       |---:    |---:     |
-| Baseline           | 1.000     | 0.500  | 0.693   |
-| Main expansion     | 0.000     | 0.000  | 0.000   |
-| Filtered expansion | 0.000     | 0.000  | 0.000   |
+关键短语 `oversteering technique` 没有匹配到 graph node，expansion 从泛 source node 出发进入 Teen Titans production cluster：`david slack`、`dc entertainment`、`english`。Filtering 将 `english` 替换为 `warner bros`，主题仍然错误。
 
-| Gold passage                     | Rank: baseline -> main -> filtered |
-|---                               |---                                  |
-| `In the Realm of the Hackers::0` | `2 -> 26 -> 26`                     |
-| `Freakonomics (film)::0`         | `3 -> 34 -> 34`                     |
+**判断：** 这是 source coverage 和 source reliability 共同造成的失败，因为关键短语 `oversteering technique` 没有对应 graph node，系统只能从泛化的 `series` 进入不相关的 Teen Titans cluster。Filtering 只替换了一个泛词，剩余 concepts 仍来自错误 source chain，所以 gold evidence 继续下沉。
 
-Expansion 从 `american` 等 source nodes 扩出 `american animated television series`、`actor`、`nicolas cage`、`american comedy television series` 和 `american lawyer`，把 documentary comparison 带向错误的 entertainment topic cluster。两个原本位于 top-3 的 gold passages 都跌出 top-10。
+### Case 7: `q_000051` - baseline 强排序被打散；filtering 仅小幅缓解
 
-这些错误 concepts 不属于 top 1% 高频 nodes，因此 filtering 没有删除它们，filtered expansion 与 main expansion 完全相同。
+**Question:** Which year and which conference was the 14th season for this conference as part of the NCAA Division that the Colorado Buffaloes played in with a record of 2-6 in conference play?
 
-**判断：** 这是一个**常见的 comparison 失败模式**。15/21 条 comparison queries 的 nDCG@10 在 main expansion 下下降，说明 frequency filtering 无法处理低频但语义错误的 topic cluster。
+| System | Recall@10 | MRR@10 | nDCG@10 |
+|---|---:|---:|---:|
+| Baseline | 1.000 | 1.000 | 1.000 |
+| Main expansion | 1.000 | 0.167 | 0.472 |
+| Filtered expansion | 1.000 | 0.200 | 0.497 |
 
+| Gold passage | Rank: baseline -> main -> filtered |
+|---|---|
+| `2009 Colorado Buffaloes football team::2` | `1 -> 6 -> 8` |
+| `2009 Big 12 Conference football season::0` | `2 -> 7 -> 5` |
+| `2009 Colorado Buffaloes football team::0` | `3 -> 8 -> 6` |
 
-### 案例 7：`q_000057` - bridge query 中无效；filtering 仍然失败
+Main expansion 加入 `university`、`university colorado` 和 `boulder`，把原本完美的 top-3 排序拉向泛 Colorado/university pages。Filtering 删除 `university` 后保留 `university colorado`、`boulder` 和 `fbs`，略微改善 MRR/nDCG，但仍远低于 baseline。
 
-**问题：** D1NZ is a series based on what oversteering technique?
+**判断：** Main expansion 会给 `university`、`boulder` 等泛 Colorado 页面增加词汇匹配分，因而打散 baseline 已经正确建立的三条 evidence-chain 排序。Filtering 删除一个泛词只能减轻部分竞争，不能重建原始 passage 之间的精确关系，所以 MRR/nDCG 仅小幅回升。
 
-| System             | Recall@10 | MRR@10 | nDCG@10 |
-|---                 |---:       |---:    |---:     |
-| Baseline           | 0.500     | 1.000  | 0.613   |
-| Main expansion     | 0.000     | 0.000  | 0.000   |
-| Filtered expansion | 0.000     | 0.000  | 0.000   |
+### Case 8: `q_000068` - baseline 强排序退化；filtering 部分缓解
 
-| Gold passage               | Rank: baseline -> main -> filtered |
-|---                         |---                                  |
-| `D1NZ::0`                  | `1 -> 14 -> 14`                     |
-| `Drifting (motorsport)::0` | `42 -> 73 -> 73`                    |
+**Question:** What is the name of the singer who's song was released as the lead single from the album "Confessions", and that had popular song stuck behind for eight consecutive weeks?
 
-关键短语 `oversteering technique` 没有匹配到 graph node，expansion 只能从泛化的 `series` 出发，随后进入 `dc entertainment`、`warner bros`、`david slack` 和 Teen Titans concepts 组成的错误 topic cluster。`D1NZ::0` 从 rank 1 降至 rank 14，另一个 gold passage 也进一步下降。
+| System | Recall@10 | MRR@10 | nDCG@10 |
+|---|---:|---:|---:|
+| Baseline | 1.000 | 1.000 | 1.000 |
+| Main expansion | 1.000 | 0.167 | 0.403 |
+| Filtered expansion | 1.000 | 0.333 | 0.511 |
 
-这些错误 concepts 均未进入 high-frequency blocklist，因此 filtering 完全无效。
+| Gold passage | Rank: baseline -> main -> filtered |
+|---|---|
+| `Yeah! (Usher song)::4` | `1 -> 6 -> 3` |
+| `I Don't Wanna Know::1` | `2 -> 9 -> 7` |
 
-**判断：** 这是一个**常见但程度较严重的 bridge 失败**。bridge 中有 37/79 条 query 的 nDCG@10 下降，说明该失败不是孤立异常。
+Main expansion 加入 `american`、`ellie goulding` 和 `english`，把强 baseline 排序推向其他 pop-song pages。Filtering 删除 `american` 和 `english`，保留 `ellie goulding` 并补入 `winnie`、`blustery day`，排序有部分恢复但仍低于 baseline。
 
+**判断：** Filtering 删除 `american` 和 `english` 后，减少了对其他流行歌曲页面的通用词匹配，因此两个 gold passages 部分回升。可是 `ellie goulding`、`winnie` 等替代 concepts 仍把分数带向错误的 pop-song cluster，没有真正对齐 Usher/`Confessions` evidence chain。
 
-### 案例 8：`q_000051` - bridge query 中无效；filtering 仍然失败
+### Case 9: `q_000039` - filtering 成功恢复排序
 
-**问题：** Which year and which conference was the 14th season for this conference as part of the NCAA Division that the Colorado Buffaloes played in with a record of 2-6 in conference play?
+**Question:** Are both Elko Regional Airport and Gerald R. Ford International Airport located in Michigan?
 
-| System             | Recall@10 | MRR@10 | nDCG@10 |
-|---                 |---:       |---:    |---:     |
-| Baseline           | 1.000     | 1.000  | 1.000   |
-| Main expansion     | 1.000     | 0.250  | 0.479   |
-| Filtered expansion | 0.333     | 0.111  | 0.141   |
+| System | Recall@10 | MRR@10 | nDCG@10 |
+|---|---:|---:|---:|
+| Baseline | 1.000 | 1.000 | 1.000 |
+| Main expansion | 1.000 | 0.500 | 0.651 |
+| Filtered expansion | 1.000 | 1.000 | 1.000 |
 
-| Gold passage                                | Rank: baseline -> main -> filtered |
-|---                                          |---                                  |
-| `2009 Colorado Buffaloes football team::0`  | `3 -> 4 -> 9`                       |
-| `2009 Colorado Buffaloes football team::2`  | `1 -> 10 -> 12`                     |
-| `2009 Big 12 Conference football season::0` | `2 -> 9 -> 11`                      |
+| Gold passage | Rank: baseline -> main -> filtered |
+|---|---|
+| `Gerald R. Ford International Airport::0` | `1 -> 2 -> 1` |
+| `Elko Regional Airport::0` | `2 -> 4 -> 2` |
 
-Main expansion 选择 `university colorado`、`men`、`university`、`fbs` 和 `men's basketball team`，使检索重点从 2009 Big 12 football season 偏向通用 university 和 basketball 内容。
+Main expansion 加入 `u s`、`cvn 78` 和 `faa`，其中 `u s` 引入额外 drift。Filtering 删除 `u s` 后保留 airport-specific clues `faa` 和 `faa lid`，恢复到 baseline 的前两名排序。
 
-Filtering 删除了 `men` 和 `university`，说明它确实识别并阻止了高频泛词；但后续补入的 `2016 17` 和 `boulder` 仍然偏离目标年份与赛事。最终三个 gold passages 的名次全部下降，其中两个跌出 top-10。
+**判断：** 这是新设置下最清楚的 filtering success，因为 `u s` 只提供宽泛的国家/机构词汇，而 `faa`、`faa lid` 更直接对应机场页面的结构化属性。删除泛词后，替代 concepts 没有引入新的主题竞争，因而两个 airport passages 恢复到 baseline 的前两名。
 
-**判断：** Filtering 删除了造成 drift 的泛词，但没有修复 query，反而进一步伤害所有 gold ranks。Main expansion 的退化属于常见方向；如此严重的 filtering-induced tail failure 是**特殊但重要的反例**。
+### Case 10: `q_000010` - filtering 伤害排序
 
-**Week 5 配置说明：** Week 5 对该 query 使用 `hop=1, top_n=10`。本报告中的名次已按照 Week 6 统一的 `hop=1, top_n=5` 设置重算，不能直接沿用 Week 5 的 expansion ranks。
+**Question:** Are Local H and For Against both from the United States?
 
+| System | Recall@10 | MRR@10 | nDCG@10 |
+|---|---:|---:|---:|
+| Baseline | 0.500 | 1.000 | 0.613 |
+| Main expansion | 0.500 | 1.000 | 0.613 |
+| Filtered expansion | 0.500 | 0.200 | 0.237 |
 
-### 案例 9：`q_000068` - bridge query 中无效；filtering 部分缓解但仍然失败
+| Gold passage | Rank: baseline -> main -> filtered |
+|---|---|
+| `For Against::0` | `1 -> 1 -> 5` |
+| `Local H::0` | `37 -> 74 -> 72` |
 
-**问题：** What is the name of the singer who's song was released as the lead single from the album "Confessions", and that had popular song stuck behind for eight consecutive weeks?
+Main expansion 的 `united kingdom`、`canada`、`president` 没有改变 top-10 metric；filtering 后补入 `senate`、`fairfax county` 和 `1978`，把 `For Against::0` 从 rank 1 推到 rank 5。
 
-| System             | Recall@10 | MRR@10 | nDCG@10 |
-|---                 |---:       |---:    |---:     |
-| Baseline           | 1.000     | 1.000  | 1.000   |
-| Main expansion     | 1.000     | 0.167  | 0.403   |
-| Filtered expansion | 1.000     | 0.250  | 0.501   |
+**判断：** Main expansion 没有破坏原本 rank 1 的 `For Against`，说明这些扩展词虽然不够有用，但尚未形成足够强的错误竞争。Filtering 补入 `senate`、`fairfax county` 和 `1978` 后反而增加了与其他政治页面的词汇重合，把原本正确的 passage 推到 rank 5，说明仅按 passage frequency 过滤不保证 replacement concepts 更相关。
 
-| Gold passage             | Rank: baseline -> main -> filtered |
-|---                       |---                                  |
-| `Yeah! (Usher song)::4`  | `1 -> 6 -> 4`                       |
-| `I Don't Wanna Know::1`  | `2 -> 9 -> 5`                       |
+## Query Type 总结
 
-Baseline 已经把两个 gold passages 排在 rank 1 和 rank 2。Main expansion 加入 `billboard hot 100`、`ellie goulding`、`pooh`、`american` 和 `winnie`，使 query 从 Usher/"Confessions" 相关证据漂移到更泛的 pop-song chart 和 Ellie Goulding 主题。Recall@10 没有下降，但两个 gold passages 跌到 rank 6 和 rank 9，因此 MRR@10 和 nDCG@10 明显下降。
+Bridge 和 comparison 在 corrected `hop=1, top_n=3, edge_weight` main setting 下都低于 BM25 baseline。Main expansion 的 nDCG@10 delta：
 
-Filtering 删除了 `pooh` 和 `american`，补入 `usher` 和 `charts`，因此两个 gold passages 回升到 rank 4 和 rank 5。但保留下来的 `billboard hot 100`、`ellie goulding`、`winnie`，加上新增的 `charts`，仍然增加了 pop/chart/song 方向的 lexical mass，使 BM25 继续优先匹配其他流行歌曲页面，无法恢复 baseline 的前两名排序。
+- bridge: `-0.068830`
+- comparison: `-0.135394`
 
-**判断：** 这是一个**常见的 bridge 退化模式**：当 baseline 已经很强时，额外 expanded concepts 容易扰乱 top ranks。Filtering 删除了部分错误词，但 replacement concepts 仍然没有准确指向 Usher/"Confessions" 这条 evidence chain，因此仍归为 filtering 未能完全修复的失败例。
+Comparison 的平均退化更大，但样本只有 21 条，需要谨慎表述。Bridge 样本更多，失败机制更丰富：有些 query 缺关键 bridge source，有些 query 从泛 source node 扩到错误主题，有些 query 在不同 evidence hops 上一升一降。
 
-**Week 5 配置说明：** 重跑后的 Week 5 `hop=2, hop_decay=0.5, top_n=10` 中，该 query 也是明确负例：expanded concepts 包括 `ellie goulding`、`pooh`、`winnie`、`delirium` 和 `english singer`，使 `Yeah! (Usher song)::4` 从 rank 1 降到 rank 15，`I Don't Wanna Know::1` 从 rank 2 降到 rank 10。
+## Filtering 总结
 
+Filtering 改变了 79 条 query 的 selected concepts，其中 18 条 nDCG@10 相对 main 改善、38 条不变、23 条下降。它对 aggregate 的影响是 mixed：
 
-### 案例 10：`q_000078` - bridge query 中无效；filtering 仍然失败
+- Recall@10: `0.601500 -> 0.609000`
+- MRR@10: `0.626385 -> 0.596385`
+- nDCG@10: `0.502265 -> 0.497250`
 
-**问题：** Alvaro Mexia had a diplomatic mission with which tribe of indigenous people?
+Filtered expansion 仍低于 BM25 baseline。案例显示 filtering 的成功条件比较窄：当删除的是主要 high-frequency drift source，且 replacement concepts 更贴近 evidence chain 时可能有效，如 `q_000039` 和 `q_000031`；当被删除 concept 仍有用，或 replacement concepts 继续偏题时，filtering 会无效甚至伤害排序，如 `q_000033`、`q_000010` 和 `q_000057`。
 
-| System             | Recall@10 | MRR@10 | nDCG@10 |
-|---                 |---:       |---:    |---:     |
-| Baseline           | 0.667     | 1.000  | 0.765   |
-| Main expansion     | 0.333     | 1.000  | 0.469   |
-| Filtered expansion | 0.333     | 1.000  | 0.469   |
+## 可直接发给朱老师的总结
 
-| Gold passage                       | Rank: baseline -> main -> filtered |
-|---                                 |---                                  |
-| `Alvaro Mexia::0`                  | `1 -> 1 -> 1`                       |
-| `Alvaro Mexia::1`                  | `2 -> 11 -> 11`                     |
-| `Indigenous peoples of Florida::2` | `2538 -> 46 -> 46`                  |
-
-1-hop expansion 加入 `embassy`、`receiving state`、`nairobi`、`republic` 和 `17th century spanish explorer`，产生了明显的混合结果。`Indigenous peoples of Florida::2` 从 rank 2538 大幅提升到 rank 46，但仍未进入 top-10；与此同时，原本位于 rank 2 的 `Alvaro Mexia::1` 降到 rank 11。
-
-这些 concepts 均未被 blocklist 覆盖，因此 filtering 无法删除 diplomatic/embassy drift。
-
-**判断：** Evidence hops 朝不同方向变化是 expansion 不稳定的重要表现；但 `2538 -> 46` 仍未形成 top-10 gain 的具体幅度属于**特殊情况**。
-
-**Week 5 配置说明：** 重跑后的 Week 5 `hop=2, hop_decay=0.5, top_n=10` 仍然失败，但失败方向从旧结果中的 Embassy/Nairobi/State Department cluster 变为 embassy/republic/honours drift：expanded concepts 包括 `embassy`、`receiving state`、`people's republic`、`people's republic china`、`nairobi` 和 `queen elizabeth ii`，三个 gold passages 均跌出 top-10。本报告中的 main/filtering ranks 仍使用 Week 6 的 1-hop 设置。
-
-
-### 案例 11：`q_000055` - filtering 成功修复 query drift
-
-**问题：** Ellie Goulding worked with what other writers on her third studio album, Delirium?
-
-| System             | Recall@10 | MRR@10 | nDCG@10 |
-|---                 |---:       |---:    |---:     |
-| Baseline           | 0.500     | 1.000  | 0.541   |
-| Main expansion     | 0.500     | 0.500  | 0.414   |
-| Filtered expansion | 0.500     | 1.000  | 0.559   |
-
-| Gold passage                          | Rank: baseline -> main -> filtered |
-|---                                    |---                                  |
-| `Delirium (Ellie Goulding album)::0`  | `5 -> 4 -> 1`                       |
-| `Delirium (Ellie Goulding album)::3`  | `151 -> 231 -> 261`                 |
-| `On My Mind (Ellie Goulding song)::0` | `1 -> 2 -> 4`                       |
-| `On My Mind (Ellie Goulding song)::2` | `101 -> 159 -> 181`                 |
-
-Main expansion 选择 `english singer`、`2015`、`english`、`songwriter ellie goulding` 和 `song`。Filtering 删除 `2015`、`english` 和 `song` 后，补入 `6 november`、`6 november 2015` 和 `british singer songwriter ellie goulding`。新的 concept set 与 album evidence 更具体地对应，使 `Delirium (Ellie Goulding album)::0` 从 rank 4 升至 rank 1。
-
-MRR@10 从 0.500 恢复到 1.000，nDCG@10 也超过 main expansion 和 baseline。不过，filtering 并不是 semantic correctness classifier：`2015` 在事实层面与 album 有关，只是因为 corpus frequency 较高而被删除。本例的改善来自减少泛化 lexical mass，并让更具体的候选进入 top five。
-
-**判断：** 这是最清晰的 **filtering success**，但属于**特殊情况**。26 条 selected concepts 发生变化的 queries 中，只有 6 条 nDCG@10 改善，而且这 6 条全部是 bridge queries。Recall@10 仍然不变，因此修复主要体现在高排名 evidence 的重新排序，而不是增加 top-10 evidence coverage。
-
-
-
-## Query type 案例总结
-
-### Bridge query：何时有效，何时无效
-
-Bridge query 在 expansion 补充具体的 entity、日期、别名或 answer attributes 时更容易受益。`q_000033` 和 `q_000021` 通过人名、日期与别名改善关键 evidence 的排序；`q_000070` 则利用 `annual knockout football competition` 将 answer-bearing passage 提升到 rank 1。
-
-Bridge query 中的 graph expansion 失败包含两种机制：一是 graph coverage 不足，导致 expansion 无法从关键 bridge concept 出发，如 `q_000057` 未匹配 `oversteering technique`，只能从 `series` 扩到 Teen Titans cluster；二是 expansion 从 matched nodes 产生错误方向，如 `q_000051`、`q_000068` 和 `q_000078` 分别偏向错误年份、basketball、错误 singer/album cluster 和 embassy-related concepts，并造成 evidence-hop 排名失衡或 top-rank 退化。
-
-在全部 79 条 bridge queries 中，main expansion 的 nDCG@10 有 22 条改善、20 条不变、37 条下降。因此，具体而准确的 concepts 可以产生明显收益，但 bridge query 整体仍更常出现负向变化。
-
-### Comparison query：何时有效，何时无效
-
-Comparison query 是否有效，主要取决于 expansion 能否同时覆盖两个 comparison entities。`q_000060` 同时获得 Cypress 和 Ajuga 的 taxonomy concepts，因此两个 gold passages 都进入 top-10；`q_000049` 的 concepts 几乎只围绕 Silene，虽然 query-level metric 改善，但 Ferocactus evidence 继续下降，属于不完整的正例。
-
-当 expansion 偏向一个 entity 或从泛词进入错误 topic cluster 时，comparison query 容易退化。`q_000034` 从 `american` 扩展到 entertainment concepts，使两个原本位于 top-3 的 gold passages 都跌出 top-10。
-
-在 21 条 comparison queries 中，main expansion 的 nDCG@10 只有 3 条改善、3 条不变、15 条下降。Comparison 的 negative rate 高于 bridge，但由于样本量较小，该结果应视为描述性观察。
-
-
-## Filtering 案例总结
-
-### Filtering 成功修复 query drift
-
-`q_000055` 是最清晰的修复案例。这种成功并不常见。
-
-26 条 selected concepts 发生变化的 queries 中，只有 6 条 nDCG@10 改善，而且全部属于 bridge queries。`q_000070` 也显示 filtering 可以删除错误 concept 并补入 `carabao cup`，但其 top-10 metrics 没有变化，说明语义清理不一定会转化为 cutoff-level gain。
-
-### Filtering 仍然失败
-
-Filtering 失败有三种原因。第一种是错误 concepts 不在 high-frequency blocklist 中，因此最终 expanded query 完全不变，例如 `q_000034`、`q_000057` 和 `q_000078`。第二种是 filtering 成功删除泛词，但后续补入的 concepts 仍然错误，例如 `q_000051` 删除 `men` 和 `university` 后补入 `2016 17` 和 `boulder`，导致两个 gold passages 进一步跌出 top-10。第三种是 replacement concepts 能降低部分明显噪声，但没有把 expansion 重新对齐到目标 evidence chain；当 baseline 本身已经很强时，即使 filtering 后的 query 看起来更合理，额外 lexical mass 仍可能扰乱 top ranks，例如 `q_000068`。
-
-在 26 条 selected concepts 发生变化的 queries 中，6 条 nDCG@10 改善、14 条不变、6 条下降。因此，top 1% `passage_count` filtering 能控制高频 concept noise，但无法判断 semantic relevance，也不能保证 replacement concepts 更适合当前 query。
-
-### Filtering 结论
-
-Top 1% `passage_count` filtering 能按设计阻止 172 个高频 concepts 进入 expanded query，但不能稳定改善检索。Filtering 改变了 26 条 queries 的 selected concepts，其中 6 条 nDCG@10 改善、14 条不变、6 条下降。它可以修复 `q_000055` 这样的高频 lexical drift，也可能像 `q_000051` 一样在删除泛词后引入新的错误候选。
-
-因此，当前 filtering 更适合作为诊断性 noise-control ablation，而不能视为优于 main expansion 或 BM25 baseline 的系统改进。案例分析支持的核心判断是：expanded concept 的 semantic relevance 和 entity balance 比单纯的 corpus frequency 更重要。
-
-
+Best-path scoring 重新运行后，当前表现最好的 main expansion 是 `hop-1, top-3, edge_weight`，因此我已将 Week 5 和 Week 6 的 main expansion 统一改为这一设置。我觉得 `edge_weight_log_passage_count` 之前看起来有效，可能是因为旧 scoring 会累加同一 candidate 被多条路径命中的分数，而 passage-count 降权部分抵消了高频 candidate 的分数膨胀；改用 best-path 后，累加收益消失，降权反而可能把语义相关的高频 concept 排出 top-3。Filtering 的效果有限，虽然 Recall@10 略有提升，但 MRR@10 和 nDCG@10 反而下降，说明它有时会删掉仍有用的高频 concept，或引入更差的替代 concept，扰乱原有排序。总体看，当前方法仍没有解决核心问题，即 expanded concepts 是否真正具有 semantic relevance、能否对齐目标 evidence chain。
 
 ## 数据与复现
 
-| Evidence type             | Path |
-|---                        |---   |
-| Week 5 positive cases     | `reports/case_studies/week5_positive_cases.md` |
-| Week 5 negative cases     | `reports/case_studies/week5_negative_cases.md` |
+| Evidence type | Path |
+|---|---|
+| Week 5 positive cases | `reports/case_studies/week5_positive_cases.md` |
+| Week 5 negative cases | `reports/case_studies/week5_negative_cases.md` |
 | Query text and query type | `data/processed/hotpotqa/queries.jsonl` |
-| Gold passages             | `data/processed/hotpotqa/qrels.jsonl` |
-| Passage corpus            | `data/processed/hotpotqa/passages.jsonl` |
+| Gold passages | `data/processed/hotpotqa/qrels.jsonl` |
+| Passage corpus | `data/processed/hotpotqa/passages.jsonl` |
 | Week 6 metrics and traces | `reports/results/week6_ablation/` |
-| Filtering blocklist       | `reports/results/week6_ablation/filtered_expansion_concept_blocklist.csv` |
+| Filtering blocklist | `reports/results/week6_ablation/filtered_expansion_concept_blocklist.csv` |
 | Query-level distributions | `reports/results/week6_query_level_stability/` |
-| Query-type aggregates     | `reports/results/week6_query_type_breakdown/` |
-| Parameter sensitivity     | `reports/case_studies/week6_parameter_sensitivity_cases.md` |
-
-Full-corpus ranks 使用 `src/retrieval/bm25.py` 重新计算，参数为 `k1=1.5`、`b=0.75`，并使用 `passage_id` 进行 deterministic tie-breaking。Baseline 使用 original query；main expansion 和 filtered expansion 使用各自保存的 expanded query。
+| Query-type aggregates | `reports/results/week6_query_type_breakdown/` |
+| Main reproduction run | `reports/results/week6_reproduction/hop1_top3_edge_weight/` |

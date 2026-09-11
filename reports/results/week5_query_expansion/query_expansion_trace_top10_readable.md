@@ -1,4 +1,4 @@
-# Query Expansion Trace Top 10
+# Query Expansion Trace
 
 ## 1. q_000001
 
@@ -26,7 +26,7 @@
   "expanded_concepts": [
     {
       "concept": "american",
-      "score": 3,
+      "score": 2,
       "hop": 1
     },
     {
@@ -35,22 +35,15 @@
       "hop": 1
     },
     {
-      "concept": "film",
-      "score": 2,
-      "hop": 1
-    },
-    {
       "concept": "1960s",
-      "score": 1,
-      "hop": 1
-    },
-    {
-      "concept": "1970s",
       "score": 1,
       "hop": 1
     }
   ],
-  "expanded_query": "Were Scott Derrickson and Ed Wood of the same nationality? american c robert cargill film 1960s 1970s",
+  "expanded_query": "Were Scott Derrickson and Ed Wood of the same nationality? american c robert cargill 1960s",
+  "hop": 1,
+  "hop_decay": 0.5,
+  "top_n": 3,
   "gold_concepts": [
     "scott derrickson",
     "july 16 1966",
@@ -110,32 +103,25 @@
   ],
   "expanded_concepts": [
     {
-      "concept": "1945",
-      "score": 4,
-      "hop": 1
-    },
-    {
-      "concept": "american",
-      "score": 4,
-      "hop": 1
-    },
-    {
-      "concept": "life",
-      "score": 4,
-      "hop": 1
-    },
-    {
       "concept": "soundtrack",
       "score": 4,
       "hop": 1
     },
     {
-      "concept": "book",
+      "concept": "boy",
+      "score": 3,
+      "hop": 1
+    },
+    {
+      "concept": "life",
       "score": 3,
       "hop": 1
     }
   ],
-  "expanded_query": "What government position was held by the woman who portrayed Corliss Archer in the film Kiss and Tell? 1945 american life soundtrack book",
+  "expanded_query": "What government position was held by the woman who portrayed Corliss Archer in the film Kiss and Tell? soundtrack boy life",
+  "hop": 1,
+  "hop_decay": 0.5,
+  "top_n": 3,
   "gold_concepts": [
     "kiss",
     "tell",
@@ -172,10 +158,7 @@
     "corliss archer",
     "kiss"
   ],
-  "expanded_gold_overlap": [
-    "1945",
-    "american"
-  ]
+  "expanded_gold_overlap": []
 }
 ```
 
@@ -221,11 +204,6 @@
       "hop": 1
     },
     {
-      "concept": "books",
-      "score": 2,
-      "hop": 1
-    },
-    {
       "concept": "united states",
       "score": 2,
       "hop": 1
@@ -234,14 +212,12 @@
       "concept": "1917",
       "score": 1,
       "hop": 1
-    },
-    {
-      "concept": "2011",
-      "score": 1,
-      "hop": 1
     }
   ],
-  "expanded_query": "What science fantasy young adult series, told in first person, has a set of companion books narrating the stories of enslaved worlds and alien species? assistant secretaries books united states 1917 2011",
+  "expanded_query": "What science fantasy young adult series, told in first person, has a set of companion books narrating the stories of enslaved worlds and alien species? assistant secretaries united states 1917",
+  "hop": 1,
+  "hop_decay": 0.5,
+  "top_n": 3,
   "gold_concepts": [
     "second",
     "k applegate",
@@ -288,9 +264,7 @@
   "query_gold_overlap": [
     "person"
   ],
-  "expanded_gold_overlap": [
-    "books"
-  ]
+  "expanded_gold_overlap": []
 }
 ```
 
@@ -330,26 +304,19 @@
     },
     {
       "concept": "ottoman",
-      "score": 3,
+      "score": 2,
       "hop": 1
     },
     {
       "concept": "18th century",
       "score": 1,
       "hop": 1
-    },
-    {
-      "concept": "18th century ottoman imperial mosque",
-      "score": 1,
-      "hop": 1
-    },
-    {
-      "concept": "bridegroom",
-      "score": 1,
-      "hop": 1
     }
   ],
-  "expanded_query": "Are the Laleli Mosque and Esma Sultan Mansion located in the same neighborhood? esma sultan ottoman 18th century 18th century ottoman imperial mosque bridegroom",
+  "expanded_query": "Are the Laleli Mosque and Esma Sultan Mansion located in the same neighborhood? esma sultan ottoman 18th century",
+  "hop": 1,
+  "hop_decay": 0.5,
+  "top_n": 3,
   "gold_concepts": [
     "laleli mosque",
     "turkish",
@@ -382,8 +349,7 @@
   "expanded_gold_overlap": [
     "esma sultan",
     "ottoman",
-    "18th century",
-    "18th century ottoman imperial mosque"
+    "18th century"
   ]
 }
 ```
@@ -418,22 +384,7 @@
   ],
   "expanded_concepts": [
     {
-      "concept": "american",
-      "score": 10,
-      "hop": 1
-    },
-    {
-      "concept": "united states",
-      "score": 8,
-      "hop": 1
-    },
-    {
       "concept": "national intelligence",
-      "score": 5,
-      "hop": 1
-    },
-    {
-      "concept": "paris",
       "score": 5,
       "hop": 1
     },
@@ -441,9 +392,17 @@
       "concept": "producer",
       "score": 5,
       "hop": 1
+    },
+    {
+      "concept": "american",
+      "score": 4,
+      "hop": 1
     }
   ],
-  "expanded_query": "The director of the romantic comedy \"Big Stone Gap\" is based in what New York city? american united states national intelligence paris producer",
+  "expanded_query": "The director of the romantic comedy \"Big Stone Gap\" is based in what New York city? national intelligence producer american",
+  "hop": 1,
+  "hop_decay": 0.5,
+  "top_n": 3,
   "gold_concepts": [
     "big stone gap",
     "2014",
@@ -504,31 +463,24 @@
   "expanded_concepts": [
     {
       "concept": "2013",
-      "score": 4,
+      "score": 2,
       "hop": 1
     },
     {
       "concept": "2014",
-      "score": 4,
+      "score": 2,
       "hop": 1
     },
     {
       "concept": "2015",
-      "score": 4,
-      "hop": 1
-    },
-    {
-      "concept": "hangul",
-      "score": 4,
-      "hop": 1
-    },
-    {
-      "concept": "korean",
-      "score": 4,
+      "score": 2,
       "hop": 1
     }
   ],
-  "expanded_query": "2014 S/S is the debut album of a South Korean boy group that was formed by who? 2013 2014 2015 hangul korean",
+  "expanded_query": "2014 S/S is the debut album of a South Korean boy group that was formed by who? 2013 2014 2015",
+  "hop": 1,
+  "hop_decay": 0.5,
+  "top_n": 3,
   "gold_concepts": [
     "s s",
     "south korean",
@@ -551,8 +503,7 @@
   ],
   "expanded_gold_overlap": [
     "2013",
-    "2014",
-    "hangul"
+    "2014"
   ]
 }
 ```
@@ -591,27 +542,20 @@
       "hop": 1
     },
     {
-      "concept": "record producer",
-      "score": 3,
-      "hop": 1
-    },
-    {
-      "concept": "23 1977",
+      "concept": "american rapper",
       "score": 2,
       "hop": 1
     },
     {
-      "concept": "3 april 1959",
-      "score": 2,
-      "hop": 1
-    },
-    {
-      "concept": "album",
+      "concept": "method man",
       "score": 2,
       "hop": 1
     }
   ],
-  "expanded_query": "Who was known by his stage name Aladin and helped organizations improve their performance as a consultant? american record producer 23 1977 3 april 1959 album",
+  "expanded_query": "Who was known by his stage name Aladin and helped organizations improve their performance as a consultant? american american rapper method man",
+  "hop": 1,
+  "hop_decay": 0.5,
+  "top_n": 3,
   "gold_concepts": [
     "eenasul fateh",
     "bengali",
@@ -639,9 +583,7 @@
     "organizations",
     "performance"
   ],
-  "expanded_gold_overlap": [
-    "3 april 1959"
-  ]
+  "expanded_gold_overlap": []
 }
 ```
 
@@ -673,7 +615,7 @@
   "expanded_concepts": [
     {
       "concept": "members",
-      "score": 12,
+      "score": 11,
       "hop": 1
     },
     {
@@ -685,19 +627,12 @@
       "concept": "boulder",
       "score": 7,
       "hop": 1
-    },
-    {
-      "concept": "pac 12 conference",
-      "score": 7,
-      "hop": 1
-    },
-    {
-      "concept": "america east conference",
-      "score": 6,
-      "hop": 1
     }
   ],
-  "expanded_query": "The arena where the Lewiston Maineiacs played their home games can seat how many people? members buffaloes boulder pac 12 conference america east conference",
+  "expanded_query": "The arena where the Lewiston Maineiacs played their home games can seat how many people? members buffaloes boulder",
+  "hop": 1,
+  "hop_decay": 0.5,
+  "top_n": 3,
   "gold_concepts": [
     "androscoggin bank colis e",
     "team",
@@ -745,7 +680,7 @@
   "expanded_concepts": [
     {
       "concept": "american",
-      "score": 3,
+      "score": 2,
       "hop": 1
     },
     {
@@ -757,19 +692,12 @@
       "concept": "juergen teller",
       "score": 2,
       "hop": 1
-    },
-    {
-      "concept": "marc jacobs",
-      "score": 2,
-      "hop": 1
-    },
-    {
-      "concept": "peter lindbergh",
-      "score": 2,
-      "hop": 1
     }
   ],
-  "expanded_query": "Who is older, Annie Morton or Terry Richardson? american film juergen teller marc jacobs peter lindbergh",
+  "expanded_query": "Who is older, Annie Morton or Terry Richardson? american film juergen teller",
+  "hop": 1,
+  "hop_decay": 0.5,
+  "top_n": 3,
   "gold_concepts": [
     "annie morton",
     "october 8 1970",
@@ -809,9 +737,7 @@
   ],
   "expanded_gold_overlap": [
     "american",
-    "juergen teller",
-    "marc jacobs",
-    "peter lindbergh"
+    "juergen teller"
   ]
 }
 ```
@@ -852,19 +778,12 @@
       "concept": "president",
       "score": 5,
       "hop": 1
-    },
-    {
-      "concept": "senate",
-      "score": 5,
-      "hop": 1
-    },
-    {
-      "concept": "virginia",
-      "score": 5,
-      "hop": 1
     }
   ],
-  "expanded_query": "Are Local H and For Against both from the United States? united kingdom canada president senate virginia",
+  "expanded_query": "Are Local H and For Against both from the United States? united kingdom canada president",
+  "hop": 1,
+  "hop_decay": 0.5,
+  "top_n": 3,
   "gold_concepts": [
     "american",
     "scott lucas",

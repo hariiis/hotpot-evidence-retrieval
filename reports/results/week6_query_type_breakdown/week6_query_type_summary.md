@@ -2,18 +2,13 @@
 
 ## 1. 实验简介
 
-HotpotQA query type 分为两类：
-
-- `bridge`：问题需要通过桥接实体或中间证据连接多个事实。 这类问题可能更适合 graph expansion，因为 graph 有机会补充中间实体、实体别名或相关属性。扩展后的 query 可能更容易召回后续 evidence。
-- `comparison`：问题需要比较两个实体的属性，例如国籍、地点、时间或类别。Graph expansion 如果只围绕其中一个实体扩展，可能提高一个 gold passage 的排名，同时伤害另一个 gold passage 的召回或排序。因此，comparison query 更容易受到不均衡 expansion 或 query drift 的影响。
-
-本实验将 per-query retrieval metrics 与 HotpotQA query type metadata 连接起来，分别汇总 `bridge` 和 `comparison` queries 的检索表现。分析目标是观察 graph expansion 在不同 query type 上是否表现出不同影响，并判断 filtering 是否更偏向改善某一类 query。
-
-本实验比较三种方法：
+本实验将 per-query retrieval metrics 与 HotpotQA query type metadata 连接，分别汇总 `bridge` 和 `comparison` queries 的检索表现。比较方法为：
 
 - BM25 baseline
-- main expansion
-- filtered expansion 
+- main expansion: `hop=1`, `top_n=3`, `edge_weight`
+- filtered expansion: main expansion + top 1% `passage_count` filtering
+
+本轮结果使用 corrected best-path scoring。Week 6 main expansion 已统一为 `hop=1, top_n=3, edge_weight`。
 
 结果文件：
 
@@ -23,73 +18,53 @@ HotpotQA query type 分为两类：
 ## 2. 数据呈现
 
 |          |                   Total (100)               |                   Bridge (79)               |              Comparison (21)              |
-| Method   |  Recall@5 | Recall@10 |  MRR@10  | nDCG@10  | Recall@5  | Recall@10 | MRR@10   | nDCG@10  | Recall@5 | Recall@10| MRR@10   |  nDCG@10 |
-|---       |---:       |---:       | ---:     |---:      |---:       |---:       |---:      |---:      |---:      |---:      |---:      |---:      |
-| baseline | 0.546500  | 0.632333  | 0.755694 | 0.585073 | 0.528270  | 0.620042  | 0.775141 | 0.579967 | 0.615079 | 0.678571 | 0.682540 | 0.604278 |
-| main     | 0.472333  | 0.617333  | 0.619718 | 0.510217 | 0.473418  | 0.608439  | 0.662392 | 0.523408 | 0.468254 | 0.650794 | 0.459184 | 0.460592 |
-| filtered | 0.472333  | 0.612333  | 0.627163 | 0.510067 | 0.479747  | 0.602110  | 0.672237 | 0.523457 | 0.444444 | 0.650794 | 0.457596 | 0.459697 |
+| Method   | Recall@5 | Recall@10 | MRR@10   | nDCG@10  | Recall@5 | Recall@10 | MRR@10   | nDCG@10  | Recall@5 | Recall@10 | MRR@10   | nDCG@10  |
+|---       |---:      |---:       |---:      |---:      |---:      |---:       |---:      |---:      |---:      |---:       |---:      |---:      |
+| baseline | 0.546500 | 0.632333  | 0.755694 | 0.585073 | 0.528270 | 0.620042  | 0.775141 | 0.579967 | 0.615079 | 0.678571  | 0.682540 | 0.604278 |
+| main     | 0.469000 | 0.601500  | 0.626385 | 0.502265 | 0.456540 | 0.590506  | 0.656922 | 0.511138 | 0.515873 | 0.642857  | 0.511508 | 0.468884 |
+| filtered | 0.473167 | 0.609000  | 0.596385 | 0.497250 | 0.470253 | 0.596835  | 0.625030 | 0.501347 | 0.484127 | 0.654762  | 0.488624 | 0.481838 |
 
+相对 BM25 baseline 的 query-type delta：
 
-相对 BM25 baseline 的 query-type delta 如下：
+| Method             | Query type | Num queries | Delta Recall@10 | Delta MRR@10 | Delta nDCG@10 |
+|---                 |---         |---:         |---:             |---:          |---:           |
+| main expansion     | bridge     | 79          | -0.029536       | -0.118219    | -0.068830     |
+| main expansion     | comparison | 21          | -0.035714       | -0.171032    | -0.135394     |
+| filtered expansion | bridge     | 79          | -0.023207       | -0.150111    | -0.078621     |
+| filtered expansion | comparison | 21          | -0.023810       | -0.193915    | -0.122440     |
 
-| Method             | Query type | Num queries | Delta Recall@5 | Delta Recall@10 | Delta MRR@10 | Delta nDCG@10 |
-|---                 |---         |---:         |---:            |---:             |---:          |---:           |
-| main expansion     | bridge     | 79          | -0.054852      | -0.011603       | -0.112749    | -0.056559     |
-| main expansion     | comparison | 21          | -0.146825      | -0.027778       | -0.223356    | -0.143686     |
-| filtered expansion | bridge     | 79          | -0.048523      | -0.017933       | -0.102903    | -0.056511     |
-| filtered expansion | comparison | 21          | -0.170635      | -0.027778       | -0.224943    | -0.144581     |
+Filtering 相对 main expansion 的变化：
 
-
-Filtering 相对 main expansion 的变化如下：
-
-| Query type | Delta Recall@5 | Delta Recall@10 | Delta MRR@10 | Delta nDCG@10 |
-|---         |---:            |---:             |---:          |---:           |
-| bridge     | +0.006329      | -0.006329       | +0.009845    | +0.000049     |
-| comparison | -0.023810      | +0.000000       | -0.001588    | -0.000895     |
-
+| Query type | Delta Recall@10 | Delta MRR@10 | Delta nDCG@10 |
+|---         |---:             |---:          |---:           |
+| bridge     | +0.006329       | -0.031892    | -0.009791     |
+| comparison | +0.011905       | -0.022884    | +0.012954     |
 
 ## 3. 数据分析
 
 ### 3.1 bridge 是否比 comparison 更容易从 graph expansion 中受益？
 
-本实验结果不支持“bridge 比 comparison 更容易从 graph expansion 中受益”这个结论。相对 BM25 baseline，main expansion 在两类 query 上都下降：
+当前结果不支持 graph expansion 对任一 query type 有整体收益。Main expansion 在 bridge 和 comparison 上均低于 BM25 baseline：
 
-- `bridge`: Recall@10 下降 0.011603，MRR@10 下降 0.112749，nDCG@10 下降 0.056559。
-- `comparison`: Recall@10 下降 0.027778，MRR@10 下降 0.223356，nDCG@10 下降 0.143686。
+- `bridge`: Recall@10 下降 0.029536，MRR@10 下降 0.118219，nDCG@10 下降 0.068830。
+- `comparison`: Recall@10 下降 0.035714，MRR@10 下降 0.171032，nDCG@10 下降 0.135394。
 
-观察到的模式是：graph expansion 对两类 query 都没有带来整体提升，但 `comparison` 的退化幅度更大。结果表明，当前 expansion 设置可能对 `comparison` 更不稳定；对 `bridge` 的伤害相对较小，但还不能说 `bridge` 已经从 expansion 中受益。
-
+Comparison 的 rank-sensitive 指标下降更大，尤其是 nDCG@10；bridge 的下降较小，但仍不是整体收益。
 
 ### 3.2 comparison 是否更容易出现只改善一个 evidence hop 的情况？
 
-仅凭本 query-type breakdown 不能直接回答这个问题。
+仅凭本 query-type aggregate 不能直接回答这个问题。当前表格按 query type 汇总 Recall@5、Recall@10、MRR@10 和 nDCG@10，只能说明某类 query 的平均召回和排序变化，不能判断具体哪一个 gold evidence passage 被改善、哪一个被伤害。
 
-当前表格使用的是按 query type 聚合后的 Recall@5、Recall@10、MRR@10、nDCG@10。这些指标能说明某类 query 的平均召回和排序变化，但不能判断具体哪一个 evidence hop 被改善。
-
-从结果中只能观察到：`comparison` 在 main/filtered expansion 下的 MRR@10 和 nDCG@10 都下降更明显，说明排序质量可能更容易受到 expansion 噪声影响。但这不是“只改善一个 evidence hop”的直接证据。该问题应留给后续 query-level delta analysis 或 hop/evidence-level case study 进一步验证。
-
+从结果中只能观察到：comparison 的 MRR@10 和 nDCG@10 退化更明显，说明 comparison query 的排序质量可能更容易受到 expansion 噪声影响。如果真的想回答“expansion 是否只改善一个关键概念的 evidence、同时让另一个关键概念 evidence 排名下降”，需要做案例层面的 gold passage rank movement 计算。
 
 ### 3.3 filtering 对哪种 query 类型更有效？
 
-相对 main expansion，filtering 对 `bridge` 的影响略微更正面，但效果很弱且不一致：
+Filtering 的作用是 mixed。它对 bridge 和 comparison 的 Recall@10 都有小幅提升，但 bridge 的 MRR@10 和 nDCG@10 下降；comparison 的 nDCG@10 小幅提升，MRR@10 下降。说明 top 1% passage-count filtering 可以让少量 additional evidence 进入 top-10，但也会扰动已有相关 passage 的排序。
 
-- 在 `bridge` 上，filtering 使 Recall@5 提升 0.006329，MRR@10 提升 0.009845，nDCG@10 基本持平；但 Recall@10 下降 0.006329。
-- 在 `comparison` 上，filtering 使 Recall@10 持平，但 Recall@5、MRR@10、nDCG@10 都小幅下降。
+### 3.4 样本数说明
 
-因此，观察到 filtering 可能更有利于 `bridge` query 的高排名结果或首个相关证据排序，但没有改善 `bridge` 的整体 Recall@10。对 `comparison`，当前结果没有显示 filtering 有明确帮助。
-
-
-### 3.4 每类 query 的样本数是否足够支持结论？
-
-本实验共有 100 条 query，其中：
-
-- `bridge`: 79 条
-- `comparison`: 21 条
-
-`bridge` 样本数相对更多，结果更适合作为描述性观察。`comparison` 只有 21 条，样本较少，因此关于 comparison 的结论需要谨慎表述。当前结果可以说“观察到 comparison 退化更明显”或“结果表明 comparison 可能更容易受到 expansion 噪声影响”，但不应直接推广为普遍结论。
+本实验共有 79 条 bridge 和 21 条 comparison。Bridge 样本更多，结论更稳定；comparison 样本较少，因此关于 comparison 更敏感的判断应作为描述性观察。
 
 ## 4. 总结
 
-本 query type breakdown 观察到：当前 graph expansion 设置没有在 `bridge` 或 `comparison` 上超过 BM25 baseline。`comparison` 的退化幅度更大，尤其是 MRR@10 和 nDCG@10，说明 comparison query 可能更容易受到 expansion 噪声影响。
-
-Filtering 的效果也有限。它对 `bridge` 的 MRR@10 和 Recall@5 有轻微正向变化，但没有改善 Recall@10；对 `comparison` 基本没有帮助。由于 `comparison` 只有 21 条样本，这些结果应作为描述性发现，而不是强结论。
+Corrected best-path scoring 后，`hop=1, top_n=3, edge_weight` 是比旧 Week 6 main setting 更稳的 expansion 对照，但 bridge 和 comparison 都仍低于 BM25 baseline。Filtering 不是整体改进：它略微改善 Recall@10，却可能降低 MRR@10 和 nDCG@10。后续改进应优先关注 expanded concepts 是否与目标 evidence chain 对齐，而不是仅按 corpus frequency 做过滤。
