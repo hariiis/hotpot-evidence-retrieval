@@ -1,12 +1,13 @@
 # Week 5 Negative Cases: Graph Expansion
 
-本报告解释 corrected best-path scoring 后，graph-based query expansion 在哪些 query 上失败。负例覆盖三类设置：
+本报告解释 corrected best-path scoring 后，graph-based query expansion 在哪些 query 上失败。负例覆盖两类设置：
 
 - `hop=1, top_n=5`：1-hop 下已经会被泛 source node 带偏。
-- `hop=1, top_n=10`：hop 不变，但加入更多 tail concepts 后 drift 更明显。
 - `hop=2, hop_decay=0.5, top_n=10`：2-hop 已经使用路径平均和 hop decay，但仍会引入远距离噪声。
 
 Baseline 均为 `hop=0, top_n=0` 的 BM25 only。Rank 变化用同一个 BM25 retriever 对完整 passage corpus 重新排序得到。
+
+Query concepts 中标注 `(unmatched)` 的 concept 没有 exact-match graph node，因此不会作为 expansion source。
 
 ## Case 1: `q_000034`
 
@@ -14,6 +15,7 @@ Baseline 均为 `hop=0, top_n=0` 的 BM25 only。Rank 变化用同一个 BM25 re
 |---|---|
 | Expansion setting | `hop=1`, `top_n=5`, `strategy=edge_weight_log_passage_count` |
 | Query | Are Freakonomics and In the Realm of the Hackers both American documentaries? |
+| Query concepts | `freakonomics`; `american`; `realm`; `hackers`; `american documentaries` (unmatched) |
 | Expanded concepts | `american animated television series`, `actor`, `nicolas cage`, `american comedy television series`, `american lawyer` |
 | Gold evidence | `Freakonomics (film)::0`; `In the Realm of the Hackers::0` |
 | Baseline top-5 | `Birthday Honours::3`; `In the Realm of the Hackers::0`; `Freakonomics (film)::0`; `The Longer We Make Love::3`; `Chris Menges::1` |
@@ -29,6 +31,7 @@ Baseline 均为 `hop=0, top_n=0` 的 BM25 only。Rank 变化用同一个 BM25 re
 |---|---|
 | Expansion setting | `hop=1`, `top_n=5`, `strategy=edge_weight_log_passage_count` |
 | Query | D1NZ is a series based on what oversteering technique? |
+| Query concepts | `d1nz`; `series`; `oversteering technique` (unmatched) |
 | Expanded concepts | `dc entertainment`, `warner bros`, `david slack`, `dc nation's`, `dc nation's new teen titans shorts` |
 | Gold evidence | `D1NZ::0`; `Drifting (motorsport)::0` |
 | Baseline top-5 | `D1NZ::0`; `Raaz Pichhle Janam Ka::0`; `Rising Star (France)::0`; `D1NZ::1`; `List of The Office (U.S. TV series) characters::0` |
@@ -44,6 +47,7 @@ Baseline 均为 `hop=0, top_n=0` 的 BM25 only。Rank 变化用同一个 BM25 re
 |---|---|
 | Expansion setting | `hop=1`, `top_n=5`, `strategy=edge_weight_log_passage_count` |
 | Query | Which year and which conference was the 14th season for this conference as part of the NCAA Division that the Colorado Buffaloes played in with a record of 2-6 in conference play? |
+| Query concepts | `14th season`; `ncaa division`; `colorado`; `2 6`; `conference`; `colorado buffaloes`; `record`; `conference play` (unmatched) |
 | Expanded concepts | `university colorado`, `boulder`, `fbs`, `men`, `university` |
 | Gold evidence | `2009 Colorado Buffaloes football team::0`; `2009 Colorado Buffaloes football team::2`; `2009 Big 12 Conference football season::0` |
 | Baseline top-5 | `2009 Colorado Buffaloes football team::2`; `2009 Big 12 Conference football season::0`; `2009 Colorado Buffaloes football team::0`; `1989 Colorado Buffaloes football team::0`; `2011 Colorado Buffaloes football team::0` |
@@ -53,27 +57,13 @@ Baseline 均为 `hop=0, top_n=0` 的 BM25 only。Rank 变化用同一个 BM25 re
 
 **原因分析。** Recall@10 没有下降，但所有 gold passages 都被推到更低 rank。Expanded concepts 把 query 从 2009 Big 12 football season 拉向 general Colorado / university / FBS terms，损害 ranking quality。这个 case 说明只看 Recall@10 会低估 expansion 的伤害。
 
-## Case 4: `q_000068`
-
-| Field | Value |
-|---|---|
-| Expansion setting | `hop=1`, `top_n=5`, `strategy=edge_weight_log_passage_count` |
-| Query | What is the name of the singer who's song was released as the lead single from the album "Confessions", and that had popular song stuck behind for eight consecutive weeks? |
-| Expanded concepts | `ellie goulding`, `pooh`, `winnie`, `2015`, `1977 musical film` |
-| Gold evidence | `I Don't Wanna Know::1`; `Yeah! (Usher song)::4` |
-| Baseline top-5 | `Yeah! (Usher song)::4`; `I Don't Wanna Know::1`; `Feel Good Inc.::1`; `Stay (Sugarland song)::2`; `Outside (Calvin Harris song)::1` |
-| Expansion top-5 | `Outside (Calvin Harris song)::1`; `Army (Ellie Goulding song)::0`; `On My Mind (Ellie Goulding song)::0`; `Flashlight (DJ Fresh song)::0`; `Hip Hip Pooh-Ray!::3` |
-| Metric change | Recall@10 `1.000 -> 0.000`; MRR@10 `1.000 -> 0.000`; nDCG@10 `1.000 -> 0.000` |
-| Gold rank change | `Yeah! (Usher song)::4`: `1 -> 11`; `I Don't Wanna Know::1`: `2 -> 14` |
-
-**原因分析。** Baseline 已经把两个 gold passages 排在前两名。Expansion 加入 Ellie Goulding、Pooh/Winnie 和年份/film concepts 后，query 从 Usher/"Confessions" evidence chain 漂移到其他 pop-song pages。这个 case 是 corrected hop-1 下最严重的失败之一。
-
-## Case 5: `q_000078`
+## Case 4: `q_000078`
 
 | Field | Value |
 |---|---|
 | Expansion setting | `hop=2`, `hop_decay=0.5`, `top_n=10`, `strategy=edge_weight_log_passage_count` |
 | Query | Alvaro Mexia had a diplomatic mission with which tribe of indigenous people? |
+| Query concepts | `alvaro mexia`; `diplomatic mission`; `indigenous people` (unmatched) |
 | Expanded concepts | `embassy`, `receiving state`, `people's republic`, `people's republic china`, `nairobi`, `republic`, `good works`, `orders`, `queen elizabeth ii`, `citizens` |
 | Gold evidence | `Alvaro Mexia::0`; `Alvaro Mexia::1`; `Indigenous peoples of Florida::2` |
 | Baseline top-5 | `Alvaro Mexia::0`; `Alvaro Mexia::1`; `Diplomatic mission::1`; `List of diplomatic missions of Azerbaijan::3`; `Diplomatic mission::0` |
@@ -87,7 +77,7 @@ Baseline 均为 `hop=0, top_n=0` 的 BM25 only。Rank 变化用同一个 BM25 re
 
 常见失败原因：
 
-1. **泛 source node 导致主题漂移。** `american`、`series`、`song`、`conference`、`diplomatic mission` 等 source nodes 会产生 lexical matching 很强但语义错误的 candidates。
+1. **泛 source node 导致主题漂移。** `american`、`series`、`conference`、`diplomatic mission` 等 source nodes 会产生 lexical matching 很强但语义错误的 candidates。
 2. **best-path scoring 暴露了旧结果的乐观偏差。** 不再累加路径后，hop-1 aggregate 指标明显下降，说明旧的正向趋势部分来自 unintended multi-path boosting。
 3. **top_n 过大会放大噪声。** 在 `top_n=10` 下，tail concepts 更容易覆盖原始 query 中真正重要的实体和约束。
 4. **hop-2 decay 不能单独保证可靠性。** 路径平均和 `hop_decay=0.5` 消除了长度优势，但远距离 concept 仍可能语义错误。

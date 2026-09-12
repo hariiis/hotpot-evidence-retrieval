@@ -1,0 +1,6 @@
+method,configuration,recall_at_5,recall_at_10,mrr_at_10,ndcg_at_10
+bm25,"k1=1.5; b=0.75; top_k=10",0.546500,0.632333,0.755694,0.585073
+dense,"model=sentence-transformers/all-MiniLM-L6-v2; similarity=cosine; top_k=10",0.570333,0.653167,0.722802,0.577069
+hybrid,"bm25_k1=1.5; bm25_b=0.75; dense_model=sentence-transformers/all-MiniLM-L6-v2; normalization=min-max; alpha_bm25=0.50; alpha_dense=0.50; candidate_k=100 per retriever; top_k=10",0.572833,0.722333,0.787853,0.641097
+query_concept_expansion,"base=BM25; k1=1.5; b=0.75; hop=1; hop_decay=0.5; top_n=3; strategy=edge_weight; candidate_scoring=best-path; filtering=off; top_k=10",0.469000,0.601500,0.626385,0.502265
+filtered_query_expansion,"base=BM25; k1=1.5; b=0.75; hop=1; hop_decay=0.5; top_n=3; strategy=edge_weight; candidate_scoring=best-path; filtering=block top 1% concepts by passage_count; top_k=10",0.473167,0.609000,0.596385,0.497250
