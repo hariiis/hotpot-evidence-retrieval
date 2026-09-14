@@ -23,7 +23,7 @@ format:
       margin-width: 11rem
   typst:
     papersize: a4
-    mainfont: "Noto Serif CJK SC"
+    mainfont: "Noto Serif SC"
     fontsize: 10.5pt
     margin:
       x: 2.5cm
